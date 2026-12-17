@@ -1,21 +1,21 @@
 # TenkafuMA - Builder d'équipe
 
-Outil personnel de composition d'équipe et de suivi quotidien pour le jeu TenkafuMA. Une seule page statique : un onglet Builder (recherche dans la base de 128 personnages, meilleures compos de 5) et un onglet Suivi (farm, clés, discipline).
+Outil personnel de composition d'équipe et de suivi quotidien pour le jeu TenkafuMA. Une seule page statique : un onglet Builder (recherche dans la base de 245 personnages, meilleures compos et choix d'un roster de 5) et un onglet Suivi (farm, clés, discipline).
 
-Tout est local : aucune requête sortante, aucune dépendance externe. L'état est sauvegardé dans le localStorage du navigateur (deux clés : `tkfm_builder_v1` et `tkfm_suivi_v1`).
+Tout est local : aucune requête sortante, aucune API au runtime, aucune dépendance externe. Le roster est sauvegardé dans le localStorage sous la clé `tkfm_roster_v6`, l'état du suivi sous `tkfm_suivi_v6`. Le bouton Reset restaure le roster de départ.
 
 ## Contenu
 
 - `index.html` : l'application (HTML, CSS et JS inline)
 - `README.md` : ce fichier
-- `data/characters.js` : base des personnages (id, nom, rôle, étoiles, élément, image)
-- `img/` : un portrait `char_small_<id>.png` par personnage de la base
+- `data/characters.js` : `window.CHARACTERS`, base de 245 personnages (id, nom, nom natif, élément, rôle, rareté, image)
+- `img/` : un portrait `<id>.png` (128x128) par personnage.
 
 ## Utilisation
 
 Ouvrir `index.html` par double-clic, ou publier sur GitHub Pages.
 
-## Publier sur GitHub Pages
+## Mettre en ligne sur GitHub Pages
 
 1. Mettre `index.html`, `README.md`, `data/` et `img/` à la racine d'un dépôt.
 2. Settings, Pages, "Deploy from a branch", branche `main`, dossier `/ (root)`, Save.
@@ -23,5 +23,5 @@ Ouvrir `index.html` par double-clic, ou publier sur GitHub Pages.
 
 ## Crédits
 
-- Données et portraits : [purindaisuki/tkfmtools](https://github.com/purindaisuki/tkfmtools) (licence MIT)
-- Visuels : SG Art Inc.
+- Données et portraits : [TKFM Data Room](https://github.com/hinorpio/TKFM-Data-Room) (hinorpio)
+- Visuels des personnages : SG Art Inc.

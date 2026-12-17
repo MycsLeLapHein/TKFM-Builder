@@ -88,6 +88,8 @@ img.pic{object-fit:cover}
   <div class="panel">
     <div class="row"><button class="pri" id="suggest">Proposer les meilleures compos</button><span class="muted" id="suginfo"></span></div>
     <div id="results"></div>
+    <h2>Roster de 5</h2>
+    <div id="team" class="muted">Aucun roster choisi.</div>
   </div>
 </section>
 
@@ -103,13 +105,14 @@ img.pic{object-fit:cover}
 (function(root){
 'use strict';
 
-var KEY_B='tkfm_builder_v1', KEY_S='tkfm_suivi_v1';
+var KEY_B='tkfm_roster_v6', KEY_S='tkfm_suivi_v6';
 var ELEMENTS=['Feu','Eau','Vent','Lumière','Ténèbres'];
 var ROLES={Attacker:'Attaquant',Supporter:'Soutien',Healer:'Soigneur',Obstructer:'Obstructeur',Protector:'Protecteur'};
 var ROLE_W={Attacker:10,Supporter:9,Healer:7,Obstructer:7,Protector:5};
 var BASE_BONUS=[0,1,3,6];
+var RAR_STARS={N:0,R:1,SR:2,SSR:3};
 var COUNTERS={'Feu':['Vent'],'Vent':['Eau'],'Eau':['Feu'],'Lumière':['Ténèbres'],'Ténèbres':['Lumière']};
-var SID={'Aiko':209,'Iris':303,'Minayomi':213,'Irene':301,'Noel':126,'Tanocia':255,'Shizuka':214,'Leona':195,'Nafrala':236,'Ibuki Shuten':145,'Yoi':307};
+var SID={'Aiko':'10009','Iris':'10803','Minayomi':'10013','Irene':'10801','Noel':'10026','Tanocia':'10055','Shizuka':'10014','Leona':'10010','Nafrala':'10036','Ibuki Shuten':'10045','Yoi':'10807'};
 var SYNERGIES=[
 ['Aiko','Iris',9,"Aiko double le saignement d'Iris"],
 ['Aiko','Minayomi',8,"Aiko relance l'ulti de Minayomi"],
@@ -123,15 +126,15 @@ var SYNERGIES=[
 ['Iris','Yoi',2,'Deux attaquants de zone']
 ];
 var ROSTER=[
-['Lilinor','Attacker',2,'?','',null],['Noel','Supporter',3,'','Feu',126],['Zaskia','Attacker',2,'?','',null],
-['Ibuki Shuten','Attacker',3,'','Feu',145],['Ying-Ying','Healer',2,'','Eau',241],['Tanocia','Supporter',2,'','Lumière',255],
-['Janelle','Attacker',2,'','Vent',246],['Publicia','Obstructer',2,'','Ténèbres',251],['Tyrella','Attacker',2,'','Lumière',238],
-['Nafrala','Protector',2,'','Vent',236],['Shizuka','Obstructer',2,'','Eau',214],['Minayomi','Attacker',2,'','Feu',213],
-['Leona','Protector',3,'','Lumière',195],['Aiko','Supporter',2,'','Ténèbres',209],['Nana','Attacker',1,'','Vent',302],
-['Iyan','Healer',1,'','Lumière',313],['Jolina','Healer',1,'','Feu',311],['Sophie','Supporter',1,'','Eau',310],
-['Shiraka','Obstructer',1,'','Ténèbres',308],['Yoi','Attacker',1,'','Feu',307],['Marlene','Healer',1,'','Eau',306],
-['Sable','Obstructer',1,'','Ténèbres',305],['Dora','Protector',1,'','Vent',304],['Iris','Attacker',1,'','Feu',303],
-['Irene','Healer',1,'','Lumière',301]
+['Lilinor','Attacker',2,'?','Lumière','10185'],['Noel','Supporter',3,'','Feu','10026'],['Zaskia','Attacker',2,'?','Feu','10161'],
+['Ibuki Shuten','Attacker',3,'','Feu','10045'],['Ying-Ying','Healer',2,'','Eau','10041'],['Tanocia','Supporter',2,'','Lumière','10055'],
+['Janelle','Attacker',2,'','Vent','10046'],['Publicia','Obstructer',2,'','Ténèbres','10051'],['Tyrella','Attacker',2,'','Lumière','10038'],
+['Nafrala','Protector',2,'','Vent','10036'],['Shizuka','Obstructer',2,'','Eau','10014'],['Minayomi','Attacker',2,'','Feu','10013'],
+['Leona','Protector',3,'','Lumière','10010'],['Aiko','Supporter',2,'','Ténèbres','10009'],['Nana','Attacker',1,'','Vent','10802'],
+['Iyan','Healer',1,'','Lumière','10813'],['Jolina','Healer',1,'','Feu','10811'],['Sophie','Supporter',1,'','Eau','10810'],
+['Shiraka','Obstructer',1,'','Ténèbres','10808'],['Yoi','Attacker',1,'','Feu','10807'],['Marlene','Healer',1,'','Eau','10806'],
+['Sable','Obstructer',1,'','Ténèbres','10805'],['Dora','Protector',1,'','Vent','10804'],['Iris','Attacker',1,'','Feu','10803'],
+['Irene','Healer',1,'','Lumière','10801']
 ];
 var DAYS=[
 ['Lundi','Feu+Vent / sex toys Feu'],['Mardi','Eau+Vent / sex toys Eau'],['Mercredi','Feu+Ténèbres / sex toys Vent'],
@@ -142,8 +145,8 @@ var TASKS=['War Drill','Business Time','Under Development','Expéditions','Histo
 
 /* ---------- logique pure ---------- */
 function defaultBuilder(){
-  return {enemy:'',nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
-    return {id:i+1,cid:r[5],name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:r[5],cur:r[2],inc:true};
+  return {enemy:'',team:[],nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
+    return {id:i+1,cid:r[5],name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:'img/'+r[5]+'.png',cur:r[2],inc:true};
   })};
 }
 function defaultSuivi(){
@@ -220,7 +223,8 @@ B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
   S.keys=S.keys||{};ELEMENTS.forEach(function(e){S.keys[e]=S.keys[e]||{basic:0,adv:0};});
   S.disc=S.disc||{};
   if(!Array.isArray(B.chars))B=defaultBuilder();
-  B.chars.forEach(function(c){if(c.cid===undefined)c.cid=c.img?Number(c.img):null;});
+  B.chars.forEach(function(c){if(c.cid===undefined)c.cid=null;if(c.cid!==null)c.cid=String(c.cid);});
+  if(!Array.isArray(B.team))B.team=[];
   if(!B.nextId)B.nextId=B.chars.reduce(function(m,c){return Math.max(m,c.id);},0)+1;
 })();
 function saveB(){save(KEY_B,B,store);}
@@ -236,10 +240,10 @@ function renderBuilder(){
   $('newrole').innerHTML=opts(roleList,'Attacker');
   var h='';
   B.chars.forEach(function(c){
-    var pic=c.img?'<img class="pic" src="img/char_small_'+c.img+'.png" width="38" height="38" alt="" data-fb="1">':'<div class="pic">?</div>';
+    var pic=c.img?'<img class="pic" src="'+esc(c.img)+'" width="38" height="38" alt="" data-fb="1">':'<div class="pic">?</div>';
     var cls='tile'+(c.inc?'':' off')+(counters(c.el,B.enemy)?' counter':'');
     h+='<div class="'+cls+'" data-id="'+c.id+'"><div class="head">'+pic+'<div><div class="nm">'+esc(c.name)+(c.flag?' <span class="sub">('+esc(c.flag)+')</span>':'')+'</div>'
-      +'<div class="sub">'+ROLES[c.role]+' - <span class="stars">'+c.base+'★</span></div></div></div>'
+      +'<div class="sub">'+ROLES[c.role]+(c.el?' - '+c.el:'')+' - <span class="stars">'+c.base+'★</span></div></div></div>'
       +'<select data-act="el">'+opts(elList,c.el,'Sans élément')+'</select>'
       +'<div class="step"><span>Étoiles</span><button data-act="dec">−</button><span class="v">'+c.cur+'</span><button data-act="inc">+</button></div>'
       +'<label class="chk"><input type="checkbox" data-act="inc-chk"'+(c.inc?' checked':'')+'> Inclure</label><button class="rm" data-act="rm">Retirer</button></div>';
@@ -247,6 +251,10 @@ function renderBuilder(){
   $('tiles').innerHTML=h;
   var imgs=$('tiles').getElementsByTagName('img');
   for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
+}
+function renderTeam(){
+  var m=B.team.map(function(id){return findChar(id);}).filter(Boolean);
+  $('team').innerHTML=m.length?m.map(function(c){return '<span class="nm">'+esc(c.name)+'</span> <span class="sub">('+ROLES[c.role]+(c.el?', '+c.el:'')+')</span>';}).join(' ; '):'Aucun roster choisi.';
 }
 function renderResults(){
   if(!results){$('results').innerHTML='';return;}
@@ -257,7 +265,7 @@ function renderResults(){
       +'<div>'+r.team.map(function(c){return esc(c.name);}).join(', ')+'</div>';
     var items=r.syn.concat(r.notes);
     if(items.length)h+='<ul>'+items.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
-    h+='</div>';
+    h+='<button data-pick="'+i+'">Choisir ce roster de 5</button></div>';
   });
   $('results').innerHTML=h;
 }
@@ -299,9 +307,11 @@ document.addEventListener('click',function(e){
   if(t.getAttribute('data-tab')){tabTo(t.getAttribute('data-tab'));return;}
   var tile=t.closest?t.closest('.tile'):null,act=t.getAttribute('data-act');
   if(tile&&(act==='inc'||act==='dec')){var c=findChar(tile.getAttribute('data-id'));c.cur=Math.max(0,Math.min(5,c.cur+(act==='inc'?1:-1)));saveB();renderBuilder();return;}
-  if(tile&&act==='rm'){var id=Number(tile.getAttribute('data-id'));B.chars=B.chars.filter(function(c){return c.id!==id;});saveB();renderBuilder();renderSugs();return;}
+  if(tile&&act==='rm'){var id=Number(tile.getAttribute('data-id'));B.chars=B.chars.filter(function(c){return c.id!==id;});B.team=B.team.filter(function(x){return x!==id;});saveB();renderBuilder();renderSugs();return;}
   var sg=t.closest?t.closest('[data-add]'):null;
-  if(sg){addFromBase(Number(sg.getAttribute('data-add')));return;}
+  if(sg){addFromBase(sg.getAttribute('data-add'));return;}
+  var pk=t.getAttribute('data-pick');
+  if(pk!==null&&results&&results.list[+pk]){B.team=results.list[+pk].team.map(function(c){return c.id;});saveB();renderTeam();return;}
   var k=t.getAttribute('data-key');
   if(k){var p=k.split('|');S.keys[p[0]][p[1]]=Math.max(0,S.keys[p[0]][p[1]]+Number(p[2]));saveS();renderSuivi();return;}
   var rm=t.getAttribute('data-room');
@@ -321,17 +331,18 @@ function inRoster(cid){return B.chars.some(function(c){return c.cid===cid;});}
 function renderSugs(){
   var q=$('search').value.toLowerCase().replace(/^\s+|\s+$/g,'');
   if(!q){$('sugs').innerHTML='';return;}
-  var m=CHARS.filter(function(c){return c.n.toLowerCase().indexOf(q)>=0&&!inRoster(c.id);}).slice(0,8);
+  var m=window.CHARACTERS.filter(function(c){return (c.name.toLowerCase().indexOf(q)>=0||(c.native||'').toLowerCase().indexOf(q)>=0)&&!inRoster(c.id);}).slice(0,8);
   $('sugs').innerHTML=m.length?m.map(function(c){
-    return '<button class="sug" data-add="'+c.id+'"><img class="pic" src="img/char_small_'+c.img+'.png" width="38" height="38" alt=""><span><span class="nm">'+esc(c.n)+'</span><br><span class="sub">'+ROLES[c.r]+' - '+c.el+' - '+c.b+'★</span></span></button>';
+    return '<button class="sug" data-add="'+esc(c.id)+'"><img class="pic" src="'+esc(c.img)+'" width="38" height="38" alt=""><span><span class="nm">'+esc(c.name)+'</span><br><span class="sub">'+ROLES[c.role]+' - '+c.element+' - '+c.rarity+'</span></span></button>';
   }).join(''):'<p class="muted">Aucun résultat.</p>';
   var imgs=$('sugs').getElementsByTagName('img');
   for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
 }
 function addFromBase(cid){
-  var c=null;CHARS.forEach(function(x){if(x.id===cid)c=x;});
+  var c=null;window.CHARACTERS.forEach(function(x){if(x.id===cid)c=x;});
   if(!c||inRoster(cid))return;
-  B.chars.push({id:B.nextId++,cid:c.id,name:c.n,role:c.r,base:c.b,flag:'',el:c.el,img:c.img,cur:c.b,inc:true});
+  var b=RAR_STARS[c.rarity]||0;
+  B.chars.push({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,cur:b,inc:true});
   $('search').value='';saveB();renderBuilder();renderSugs();
 }
 $('search').oninput=renderSugs;
@@ -340,7 +351,7 @@ $('enemy').onchange=function(){B.enemy=this.value;saveB();renderBuilder();};
 $('checkall').onclick=function(){B.chars.forEach(function(c){c.inc=true;});saveB();renderBuilder();};
 $('reset').onclick=function(){
   if(!root.confirm('Restaurer le roster d\'origine ? Les étoiles, exclusions et ajouts seront perdus.'))return;
-  B=defaultBuilder();saveB();results=null;renderSugs();renderBuilder();renderResults();$('suginfo').textContent='';
+  B=defaultBuilder();saveB();results=null;renderSugs();renderTeam();renderBuilder();renderResults();$('suginfo').textContent='';
 };
 $('addchar').onclick=function(){
   var n=$('newname').value.replace(/^\s+|\s+$/g,'');if(!n)return;
@@ -352,7 +363,7 @@ $('suggest').onclick=function(){
   $('suginfo').textContent=results.total+' compos valides évaluées';
   renderResults();
 };
-renderBuilder();
+renderBuilder();renderTeam();
 })(typeof window!=='undefined'?window:globalThis);
 </script>
 </body>
