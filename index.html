@@ -59,6 +59,8 @@ img.pic{object-fit:cover}
 .lead{color:#f2c94c;font-weight:700;white-space:nowrap}
 .crown{width:14px;height:14px;vertical-align:-2px;fill:#f2c94c}
 .warn{color:var(--warn);font-size:13px;margin:4px 0}
+.miss{font-size:13px;color:#ff5a5a;font-weight:700;margin-top:4px}
+.banner{border:1px solid #ff5a5a;color:#ff5a5a;font-weight:700;padding:8px;border-radius:8px}
 .recap{font-size:13px;color:var(--mut);margin-top:4px}
 .sug{display:flex;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:4px}
 .rm{align-self:flex-start}
@@ -181,12 +183,31 @@ function defaultSuivi(){
   return {tasks:tasks,keys:keys,disc:{}};
 }
 function counters(a,b){return !!(a&&b&&COUNTERS[a]&&COUNTERS[a].indexOf(b)>=0);}
-function isValid(team){
-  var a=0,sh=0,p=0;
-  team.forEach(function(c){if(c.role==='Attacker')a++;if(c.role==='Supporter'||c.role==='Healer')sh++;if(c.role==='Protector')p++;});
-  if(a<1||sh<1||p>1) return false;
-  if(p===1&&sh<2) return false;
+function roleCount(team){
+  var n={A:0,P:0,H:0,SHO:0};
+  team.forEach(function(c){if(c.role==='Attacker')n.A++;else if(c.role==='Protector')n.P++;else{n.SHO++;if(c.role==='Healer')n.H++;}});
+  return n;
+}
+/* Gabarit dur. need={prot:bool,heal:bool} : roles disponibles dans le roster.
+   level 0 = gabarit strict ; 1 = sans soigneur ; 2 = + sans "2 soutiens" ; 3 = + sans Protector. Jamais plus de 3 Attacker. */
+function isValid(team,need,level){
+  need=need||{prot:true,heal:false};level=level||0;
+  if(team.length!==5)return false;
+  var n=roleCount(team);
+  if(n.A>3||n.A<1)return false;
+  if(level<2&&(n.A>2||n.SHO!==2))return false;
+  if(n.P>1)return false;
+  if(level<3&&need.prot&&n.P!==1)return false;
+  if(level<1&&need.heal&&n.H<1)return false;
   return true;
+}
+function missingRoles(team){
+  var n=roleCount(team),m=[];
+  if(n.P<1)m.push('Protector');
+  if(n.A<1)m.push('Attacker');
+  if(n.H<1)m.push('Healer');
+  if(n.SHO<2)m.push(n.SHO===0?'2 Supporter/Healer/Obstructer':'1 Supporter/Healer/Obstructer');
+  return m;
 }
 function teamType(team){
   var n={Attacker:0,Obstructer:0,Protector:0,SH:0};
@@ -217,31 +238,45 @@ function scoreTeam(team,enemy){
   return {score:s,syn:syn,notes:notes};
 }
 function bestTeams(chars,enemy,top){
-  var pool=chars.filter(function(c){return c.inc;}),warn=[],out=[],total=0;
-  var atk=pool.filter(function(c){return c.role==='Attacker';});
-  var sh=pool.filter(function(c){return c.role==='Supporter'||c.role==='Healer';});
-  var prs=pool.filter(function(c){return c.role==='Protector';});
-  var hasProt=prs.length>0,fallback=false;
-  if(!hasProt&&pool.length){
-    var tank=pool.slice().sort(function(x,y){return (y.hp||0)-(x.hp||0);})[0];
-    warn.push('Aucun tank dans le roster');
-    fallback=true;prs=[tank];
-    atk=atk.filter(function(c){return c!==tank;});sh=sh.filter(function(c){return c!==tank;});
+  var pool=chars.filter(function(c){return c.inc;}),warn=[],valid=[],total=0,level=0,banner='';
+  var need={prot:pool.some(function(c){return c.role==='Protector';}),heal:pool.some(function(c){return c.role==='Healer';})};
+  var n=pool.length,idx=[];
+  function enumerate(lv){
+    var res=[];
+    (function rec(start,cnt,a,p){
+      if(cnt===5){var t=idx.map(function(i){return pool[i];});if(isValid(t,need,lv))res.push(t);return;}
+      for(var i=start;i<=n-(5-cnt);i++){
+        var r=pool[i].role,na=a+(r==='Attacker'?1:0),np=p+(r==='Protector'?1:0);
+        if(na>3||np>1)continue;
+        idx.push(i);rec(i+1,cnt+1,na,np);idx.pop();
+      }
+    })(0,0,0,0);
+    return res;
   }
-  if(atk.length<2)warn.push('Pas assez d\'attaquants cochés (2 requis)');
-  if(sh.length<2)warn.push('Pas assez de soutiens/soigneurs cochés (2 requis)');
-  if(atk.length>=2&&sh.length>=2&&prs.length){
-    for(var p=0;p<prs.length;p++)for(var i=0;i<atk.length-1;i++)for(var j=i+1;j<atk.length;j++)for(var k=0;k<sh.length-1;k++)for(var l=k+1;l<sh.length;l++){
-      var team=[atk[i],atk[j],prs[p],sh[k],sh[l]];
-      if(hasProt&&!team.some(function(c){return c.role==='Protector';}))continue;
-      total++;
-      var r=scoreTeam(team,enemy);
-      var ord=team.slice().sort(leaderCmp);
-      out.push({team:ord,leader:ord[0],score:r.score,syn:r.syn,notes:r.notes,type:teamType(team),recap:recap(team),fallback:fallback});
-    }
+  /* etape 1 : filtrer les comps valides (relachement progressif si le gabarit est impossible) */
+  if(n>=5){
+    for(level=0;level<=3;level++){valid=enumerate(level);if(valid.length)break;}
+    if(level>3)level=-1;
+  }else{level=-1;warn.push('Pas assez de persos cochés (5 requis)');}
+  if(level!==0&&n>=5){
+    var miss=[];
+    if(!need.prot)miss.push('Protector');
+    if(!need.heal)miss.push('Healer');
+    var na=pool.filter(function(c){return c.role==='Attacker';}).length;
+    var ns=pool.filter(function(c){return c.role!=='Attacker'&&c.role!=='Protector';}).length;
+    if(na<2)miss.push(na?'1 Attacker de plus':'Attacker');
+    if(ns<2)miss.push('Supporter/Healer/Obstructer ('+ns+'/2)');
+    var relax=['soigneur','2 soutiens','Protector'].slice(0,level<0?3:level).join(' puis ');
+    banner='Gabarit impossible avec ce roster. Rôle manquant : '+(miss.length?miss.join(', '):'combinaison adéquate')+'. Contraintes relâchées : '+relax+(level<0?' (aucune compo de 5 possible, max 3 Attacker).':'.');
   }
+  total=valid.length;
+  /* etape 2 : classer au score, uniquement les comps valides */
+  var out=valid.map(function(team){
+    var r=scoreTeam(team,enemy),ord=team.slice().sort(leaderCmp);
+    return {team:ord,leader:ord[0],score:r.score,syn:r.syn,notes:r.notes,type:teamType(team),recap:recap(team),missing:missingRoles(team),fallback:false};
+  });
   out.sort(function(x,y){return y.score-x.score;});
-  return {list:out.slice(0,top||5),total:total,warn:warn};
+  return {list:out.slice(0,top||5),total:total,warn:warn,banner:banner,level:level};
 }
 /* ---------- persistance ---------- */
 function load(key,def,store){
@@ -310,10 +345,12 @@ function renderTeam(){
 function renderResults(){
   if(!results){$('results').innerHTML='';return;}
   var h=results.warn.map(function(w){return '<div class="warn">'+esc(w)+'</div>';}).join('');
+  if(results.banner)h='<div class="warn banner">'+esc(results.banner)+'</div>'+h;
   if(!results.list.length){$('results').innerHTML=h+'<p class="muted">Aucune compo possible avec les persos cochés.</p>';return;}
   results.list.forEach(function(r,i){
     h+='<div class="res"><div class="top"><span>#'+(i+1)+' - '+r.type+'</span><span class="score">'+r.score+' pts</span></div>'
-      +'<div>'+names(r.team)+'</div><div class="recap">'+r.recap+(r.fallback?' - tank de repli, aucun Protector dans le roster':'')+'</div>';
+      +'<div>'+names(r.team)+'</div><div class="recap">'+r.recap+'</div>'
+      +(r.missing&&r.missing.length?'<div class="miss">Rôles non couverts : '+r.missing.map(esc).join(', ')+'</div>':'');
     var items=r.syn.concat(r.notes);
     if(items.length)h+='<ul>'+items.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
     h+='<button data-pick="'+i+'">Choisir ce roster de 5</button></div>';
