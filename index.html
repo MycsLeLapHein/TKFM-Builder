@@ -52,6 +52,8 @@ img.pic{object-fit:cover}
 .pair .lb{width:56px;color:var(--mut)}
 .pair .v{min-width:22px;text-align:center;font-weight:700}
 .hidden{display:none}
+.sug{display:flex;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:4px}
+.rm{align-self:flex-start}
 </style>
 </head>
 <body>
@@ -71,7 +73,12 @@ img.pic{object-fit:cover}
       <button id="reset">Reset</button>
     </div>
     <div class="row">
-      <label for="newname">Ajouter un perso</label>
+      <label for="search">Ajouter un perso</label>
+      <input type="text" id="search" placeholder="Rechercher dans la base" autocomplete="off">
+      <button id="togglemanual">Ajouter manuellement</button>
+    </div>
+    <div id="sugs"></div>
+    <div class="row hidden" id="manual">
       <input type="text" id="newname" placeholder="Nom">
       <select id="newrole"></select>
       <button id="addchar">Ajouter</button>
@@ -91,6 +98,7 @@ img.pic{object-fit:cover}
 </section>
 </div>
 
+<script src="data/characters.js"></script>
 <script>
 (function(root){
 'use strict';
@@ -101,6 +109,7 @@ var ROLES={Attacker:'Attaquant',Supporter:'Soutien',Healer:'Soigneur',Obstructer
 var ROLE_W={Attacker:10,Supporter:9,Healer:7,Obstructer:7,Protector:5};
 var BASE_BONUS=[0,1,3,6];
 var COUNTERS={'Feu':['Vent'],'Vent':['Eau'],'Eau':['Feu'],'Lumière':['Ténèbres'],'Ténèbres':['Lumière']};
+var SID={'Aiko':209,'Iris':303,'Minayomi':213,'Irene':301,'Noel':126,'Tanocia':255,'Shizuka':214,'Leona':195,'Nafrala':236,'Ibuki Shuten':145,'Yoi':307};
 var SYNERGIES=[
 ['Aiko','Iris',9,"Aiko double le saignement d'Iris"],
 ['Aiko','Minayomi',8,"Aiko relance l'ulti de Minayomi"],
@@ -134,7 +143,7 @@ var TASKS=['War Drill','Business Time','Under Development','Expéditions','Histo
 /* ---------- logique pure ---------- */
 function defaultBuilder(){
   return {enemy:'',nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
-    return {id:i+1,name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:r[5],cur:r[2],inc:true};
+    return {id:i+1,cid:r[5],name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:r[5],cur:r[2],inc:true};
   })};
 }
 function defaultSuivi(){
@@ -167,9 +176,9 @@ function scoreTeam(team,enemy){
       if(counters(enemy,c.el)){s-=3;notes.push(c.name+' est contré par l\'ennemi (-3)');}
     }
   });
-  var names={};team.forEach(function(c){names[c.name]=1;});
+  var ids={};team.forEach(function(c){if(c.cid)ids[c.cid]=1;});
   var syn=[];
-  SYNERGIES.forEach(function(y){if(names[y[0]]&&names[y[1]]){s+=y[2];syn.push(y[0]+' + '+y[1]+' : '+y[3]+' (+'+y[2]+')');}});
+  SYNERGIES.forEach(function(y){if(ids[SID[y[0]]]&&ids[SID[y[1]]]){s+=y[2];syn.push(y[0]+' + '+y[1]+' : '+y[3]+' (+'+y[2]+')');}});
   if(su===0){s-=8;notes.push('Aucun soutien (-8)');}
   if(he===0){s-=4;notes.push('Aucun soigneur (-4)');}
   if(he>2){s-=5;notes.push('Plus de 2 soigneurs (-5)');}
@@ -211,6 +220,8 @@ B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
   S.keys=S.keys||{};ELEMENTS.forEach(function(e){S.keys[e]=S.keys[e]||{basic:0,adv:0};});
   S.disc=S.disc||{};
   if(!Array.isArray(B.chars))B=defaultBuilder();
+  B.chars.forEach(function(c){if(c.cid===undefined)c.cid=c.img?Number(c.img):null;});
+  if(!B.nextId)B.nextId=B.chars.reduce(function(m,c){return Math.max(m,c.id);},0)+1;
 })();
 function saveB(){save(KEY_B,B,store);}
 function saveS(){save(KEY_S,S,store);}
@@ -231,7 +242,7 @@ function renderBuilder(){
       +'<div class="sub">'+ROLES[c.role]+' - <span class="stars">'+c.base+'★</span></div></div></div>'
       +'<select data-act="el">'+opts(elList,c.el,'Sans élément')+'</select>'
       +'<div class="step"><span>Étoiles</span><button data-act="dec">−</button><span class="v">'+c.cur+'</span><button data-act="inc">+</button></div>'
-      +'<label class="chk"><input type="checkbox" data-act="inc-chk"'+(c.inc?' checked':'')+'> Inclure</label></div>';
+      +'<label class="chk"><input type="checkbox" data-act="inc-chk"'+(c.inc?' checked':'')+'> Inclure</label><button class="rm" data-act="rm">Retirer</button></div>';
   });
   $('tiles').innerHTML=h;
   var imgs=$('tiles').getElementsByTagName('img');
@@ -267,13 +278,13 @@ function renderSuivi(){
   });
   $('keys').innerHTML=h;
   h='';
-  B.chars.forEach(function(c,idx){
-    var d=S.disc[c.name]; if(!d){d={v:[0,0,0],room:idx+1,open:false,anal:false};S.disc[c.name]=d;}
+  B.chars.forEach(function(c){
+    var d=S.disc[c.id]; if(!d||!d.rooms){d={rooms:[false,false,false],anal:[false,false,false]};S.disc[c.id]=d;}
     h+='<div class="card"><h2>'+esc(c.name)+'</h2>';
-    for(var p=0;p<3;p++)h+='<div class="pair"><span class="lb">Palier '+(p+1)+'</span><button data-disc="'+esc(c.name)+'|'+p+'|-1">−</button><span class="v">'+d.v[p]+'</span><button data-disc="'+esc(c.name)+'|'+p+'|1">+</button></div>';
-    h+='<div class="pair"><span class="lb">Chambre</span><input type="number" min="1" max="999" value="'+d.room+'" data-room="'+esc(c.name)+'">'
-      +'<button class="'+(d.open?'on':'')+'" data-open="'+esc(c.name)+'">'+(d.open?'Ouverte':'Fermée')+'</button>'
-      +'<button class="'+(d.anal?'on':'')+'" data-anal="'+esc(c.name)+'" title="Scène anale">A</button></div></div>';
+    for(var p=0;p<3;p++)h+='<div class="pair"><span class="lb">Chambre '+(p+1)+'</span>'
+      +'<button class="'+(d.rooms[p]?'on':'')+'" data-room="'+c.id+'|'+p+'" title="'+(d.rooms[p]?'Ouverte':'Fermée')+'">'+(p+1)+' '+(d.rooms[p]?'ouverte':'fermée')+'</button>'
+      +'<button class="'+(d.anal[p]?'on':'')+'" data-anal="'+c.id+'|'+p+'" title="Scène anale">A</button></div>';
+    h+='</div>';
   });
   $('disc').innerHTML=h;
 }
@@ -288,14 +299,15 @@ document.addEventListener('click',function(e){
   if(t.getAttribute('data-tab')){tabTo(t.getAttribute('data-tab'));return;}
   var tile=t.closest?t.closest('.tile'):null,act=t.getAttribute('data-act');
   if(tile&&(act==='inc'||act==='dec')){var c=findChar(tile.getAttribute('data-id'));c.cur=Math.max(0,Math.min(5,c.cur+(act==='inc'?1:-1)));saveB();renderBuilder();return;}
+  if(tile&&act==='rm'){var id=Number(tile.getAttribute('data-id'));B.chars=B.chars.filter(function(c){return c.id!==id;});saveB();renderBuilder();renderSugs();return;}
+  var sg=t.closest?t.closest('[data-add]'):null;
+  if(sg){addFromBase(Number(sg.getAttribute('data-add')));return;}
   var k=t.getAttribute('data-key');
   if(k){var p=k.split('|');S.keys[p[0]][p[1]]=Math.max(0,S.keys[p[0]][p[1]]+Number(p[2]));saveS();renderSuivi();return;}
-  var dd=t.getAttribute('data-disc');
-  if(dd){var q=dd.split('|'),o=S.disc[q[0]];o.v[+q[1]]=Math.max(0,o.v[+q[1]]+Number(q[2]));saveS();renderSuivi();return;}
-  var op=t.getAttribute('data-open');
-  if(op){S.disc[op].open=!S.disc[op].open;saveS();renderSuivi();return;}
+  var rm=t.getAttribute('data-room');
+  if(rm){var u=rm.split('|'),o=S.disc[u[0]];o.rooms[+u[1]]=!o.rooms[+u[1]];saveS();renderSuivi();return;}
   var an=t.getAttribute('data-anal');
-  if(an){var o2=S.disc[an];o2.anal=!o2.anal;if(o2.anal)o2.open=true;saveS();renderSuivi();return;}
+  if(an){var w=an.split('|'),o2=S.disc[w[0]];o2.anal[+w[1]]=!o2.anal[+w[1]];if(o2.anal[+w[1]])o2.rooms[+w[1]]=true;saveS();renderSuivi();return;}
 });
 document.addEventListener('change',function(e){
   var t=e.target,act=t.getAttribute('data-act');
@@ -304,18 +316,35 @@ document.addEventListener('change',function(e){
   if(tile&&act==='inc-chk'){findChar(tile.getAttribute('data-id')).inc=t.checked;saveB();renderBuilder();return;}
   var tk=t.getAttribute('data-task');
   if(tk){var p=tk.split('-');S.tasks[+p[0]][+p[1]]=t.checked;saveS();return;}
-  var rm=t.getAttribute('data-room');
-  if(rm){S.disc[rm].room=Math.max(1,parseInt(t.value,10)||1);saveS();return;}
 });
+function inRoster(cid){return B.chars.some(function(c){return c.cid===cid;});}
+function renderSugs(){
+  var q=$('search').value.toLowerCase().replace(/^\s+|\s+$/g,'');
+  if(!q){$('sugs').innerHTML='';return;}
+  var m=CHARS.filter(function(c){return c.n.toLowerCase().indexOf(q)>=0&&!inRoster(c.id);}).slice(0,8);
+  $('sugs').innerHTML=m.length?m.map(function(c){
+    return '<button class="sug" data-add="'+c.id+'"><img class="pic" src="img/char_small_'+c.img+'.png" width="38" height="38" alt=""><span><span class="nm">'+esc(c.n)+'</span><br><span class="sub">'+ROLES[c.r]+' - '+c.el+' - '+c.b+'★</span></span></button>';
+  }).join(''):'<p class="muted">Aucun résultat.</p>';
+  var imgs=$('sugs').getElementsByTagName('img');
+  for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
+}
+function addFromBase(cid){
+  var c=null;CHARS.forEach(function(x){if(x.id===cid)c=x;});
+  if(!c||inRoster(cid))return;
+  B.chars.push({id:B.nextId++,cid:c.id,name:c.n,role:c.r,base:c.b,flag:'',el:c.el,img:c.img,cur:c.b,inc:true});
+  $('search').value='';saveB();renderBuilder();renderSugs();
+}
+$('search').oninput=renderSugs;
+$('togglemanual').onclick=function(){var m=$('manual');m.className=m.className.indexOf('hidden')>=0?'row':'row hidden';};
 $('enemy').onchange=function(){B.enemy=this.value;saveB();renderBuilder();};
 $('checkall').onclick=function(){B.chars.forEach(function(c){c.inc=true;});saveB();renderBuilder();};
 $('reset').onclick=function(){
   if(!root.confirm('Restaurer le roster d\'origine ? Les étoiles, exclusions et ajouts seront perdus.'))return;
-  B=defaultBuilder();saveB();results=null;renderBuilder();renderResults();$('suginfo').textContent='';
+  B=defaultBuilder();saveB();results=null;renderSugs();renderBuilder();renderResults();$('suginfo').textContent='';
 };
 $('addchar').onclick=function(){
   var n=$('newname').value.replace(/^\s+|\s+$/g,'');if(!n)return;
-  B.chars.push({id:B.nextId++,name:n,role:$('newrole').value,base:1,flag:'',el:'',img:null,cur:1,inc:true});
+  B.chars.push({id:B.nextId++,cid:null,name:n,role:$('newrole').value,base:1,flag:'',el:'',img:null,cur:1,inc:true});
   $('newname').value='';saveB();renderBuilder();
 };
 $('suggest').onclick=function(){
