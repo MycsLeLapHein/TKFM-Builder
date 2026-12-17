@@ -25,7 +25,11 @@ button.pri{background:var(--acc);color:#0b1020;border-color:var(--acc);font-weig
 button.on{background:var(--warn);color:#1a1200;border-color:var(--warn)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:8px}
 .tile{background:var(--panel2);border:2px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.tile{position:relative}
 .tile.off{opacity:.42}
+.tile .head{padding-right:58px}
+.badge{position:absolute;top:4px;right:4px;padding:1px 6px;border-radius:5px;font-size:12px;font-weight:700;background:rgba(10,12,18,.82);border:1px solid;white-space:nowrap}
+.m5{color:#5fe08e;border-color:#5fe08e}.m4{color:#6fb0ff;border-color:#6fb0ff}.m3{color:#d4d8e2;border-color:#d4d8e2}.m2{color:#9aa0b0;border-color:#7a8092}.m1{color:#d49a62;border-color:#d49a62}
 .tile.counter{border-color:var(--ok)}
 .head{display:flex;gap:8px;align-items:center}
 .pic{width:38px;height:38px;border-radius:6px;background:#10121a;flex:none;display:flex;align-items:center;justify-content:center;color:var(--mut);font-weight:700}
@@ -69,6 +73,9 @@ img.pic{object-fit:cover}
     <div class="row">
       <label for="enemy">Élément ennemi</label>
       <select id="enemy"></select>
+      <label for="sort">Tri</label>
+      <select id="sort"><option value="def">Ordre du roster</option><option value="prio">Priorité d'investissement</option></select>
+      <label class="chk"><input type="checkbox" id="prio"> À monter en priorité</label>
       <button id="checkall">Tout cocher</button>
       <button id="reset">Reset</button>
     </div>
@@ -84,6 +91,7 @@ img.pic{object-fit:cover}
       <button id="addchar">Ajouter</button>
     </div>
     <div class="grid" id="tiles"></div>
+    <p class="muted" id="counter"></p>
   </div>
   <div class="panel">
     <div class="row"><button class="pri" id="suggest">Proposer les meilleures compos</button><span class="muted" id="suginfo"></span></div>
@@ -144,9 +152,14 @@ var DAYS=[
 var TASKS=['War Drill','Business Time','Under Development','Expéditions','Histoire'];
 
 /* ---------- logique pure ---------- */
+function maxFor(cid,fallback){
+  var L=root.CHARACTERS||[];
+  for(var i=0;i<L.length;i++)if(L[i].id===cid&&L[i].maxStars)return L[i].maxStars;
+  return fallback||3;
+}
 function defaultBuilder(){
-  return {enemy:'',team:[],nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
-    return {id:i+1,cid:r[5],name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:'img/'+r[5]+'.png',cur:r[2],inc:true};
+  return {enemy:'',team:[],sort:'def',prio:false,nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
+    return {id:i+1,cid:r[5],name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:'img/'+r[5]+'.png',max:maxFor(r[5],3),cur:r[2],inc:true};
   })};
 }
 function defaultSuivi(){
@@ -173,6 +186,7 @@ function scoreTeam(team,enemy){
     s+=ROLE_W[c.role];
     s+=BASE_BONUS[Math.min(c.base,3)];
     s+=2*Math.max(0,c.cur-c.base);
+    if(c.role==='Attacker'||c.role==='Healer'){var pb=((c.max||3)-3)*2;if(pb){s+=pb;notes.push(c.name+' priorité d\'investissement max '+(c.max||3)+'★ ('+(pb>0?'+':'')+pb+')');}}
     if(c.role==='Attacker')a++;if(c.role==='Supporter')su++;if(c.role==='Healer')he++;
     if(enemy){
       if(counters(c.el,enemy)){s+=6;notes.push(c.name+' contre l\'élément ennemi (+6)');}
@@ -210,7 +224,7 @@ function load(key,def,store){
 function save(key,obj,store){try{store.setItem(key,JSON.stringify(obj));}catch(e){}}
 
 var api={ELEMENTS:ELEMENTS,DAYS:DAYS,TASKS:TASKS,defaultBuilder:defaultBuilder,defaultSuivi:defaultSuivi,
-  isValid:isValid,teamType:teamType,scoreTeam:scoreTeam,bestTeams:bestTeams,counters:counters,load:load,save:save,KEY_B:KEY_B,KEY_S:KEY_S};
+  maxFor:maxFor,isValid:isValid,teamType:teamType,scoreTeam:scoreTeam,bestTeams:bestTeams,counters:counters,load:load,save:save,KEY_B:KEY_B,KEY_S:KEY_S};
 if(typeof document==='undefined'){root.TKFM=api;return;}
 
 /* ---------- interface ---------- */
@@ -225,6 +239,8 @@ B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
   if(!Array.isArray(B.chars))B=defaultBuilder();
   B.chars.forEach(function(c){if(c.cid===undefined)c.cid=null;if(c.cid!==null)c.cid=String(c.cid);});
   if(!Array.isArray(B.team))B.team=[];
+  B.chars.forEach(function(c){c.max=c.cid?maxFor(c.cid,c.max):(c.max||3);});
+  if(!B.sort)B.sort='def';
   if(!B.nextId)B.nextId=B.chars.reduce(function(m,c){return Math.max(m,c.id);},0)+1;
 })();
 function saveB(){save(KEY_B,B,store);}
@@ -239,10 +255,15 @@ function renderBuilder(){
   $('enemy').innerHTML=opts(elList,B.enemy,'Aucun');
   $('newrole').innerHTML=opts(roleList,'Attacker');
   var h='';
-  B.chars.forEach(function(c){
+  $('sort').value=B.sort;$('prio').checked=!!B.prio;
+  var view=B.chars.map(function(c,i){return {c:c,i:i};});
+  if(B.prio)view=view.filter(function(x){return x.c.max>=4;});
+  if(B.sort==='prio')view.sort(function(a,b){return (b.c.max-a.c.max)||(a.i-b.i);});
+  $('counter').textContent=B.chars.filter(function(c){return c.max>=4;}).length+' persos à investir (4★+)';
+  view.forEach(function(x){var c=x.c;
     var pic=c.img?'<img class="pic" src="'+esc(c.img)+'" width="38" height="38" alt="" data-fb="1">':'<div class="pic">?</div>';
     var cls='tile'+(c.inc?'':' off')+(counters(c.el,B.enemy)?' counter':'');
-    h+='<div class="'+cls+'" data-id="'+c.id+'"><div class="head">'+pic+'<div><div class="nm">'+esc(c.name)+(c.flag?' <span class="sub">('+esc(c.flag)+')</span>':'')+'</div>'
+    h+='<div class="'+cls+'" data-id="'+c.id+'"><span class="badge m'+c.max+'">max '+c.max+'★</span><div class="head">'+pic+'<div><div class="nm">'+esc(c.name)+(c.flag?' <span class="sub">('+esc(c.flag)+')</span>':'')+'</div>'
       +'<div class="sub">'+ROLES[c.role]+(c.el?' - '+c.el:'')+' - <span class="stars">'+c.base+'★</span></div></div></div>'
       +'<select data-act="el">'+opts(elList,c.el,'Sans élément')+'</select>'
       +'<div class="step"><span>Étoiles</span><button data-act="dec">−</button><span class="v">'+c.cur+'</span><button data-act="inc">+</button></div>'
@@ -342,11 +363,13 @@ function addFromBase(cid){
   var c=null;window.CHARACTERS.forEach(function(x){if(x.id===cid)c=x;});
   if(!c||inRoster(cid))return;
   var b=RAR_STARS[c.rarity]||0;
-  B.chars.push({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,cur:b,inc:true});
+  B.chars.push({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,max:c.maxStars||3,cur:b,inc:true});
   $('search').value='';saveB();renderBuilder();renderSugs();
 }
 $('search').oninput=renderSugs;
 $('togglemanual').onclick=function(){var m=$('manual');m.className=m.className.indexOf('hidden')>=0?'row':'row hidden';};
+$('sort').onchange=function(){B.sort=this.value;saveB();renderBuilder();};
+$('prio').onchange=function(){B.prio=this.checked;saveB();renderBuilder();};
 $('enemy').onchange=function(){B.enemy=this.value;saveB();renderBuilder();};
 $('checkall').onclick=function(){B.chars.forEach(function(c){c.inc=true;});saveB();renderBuilder();};
 $('reset').onclick=function(){
@@ -355,7 +378,7 @@ $('reset').onclick=function(){
 };
 $('addchar').onclick=function(){
   var n=$('newname').value.replace(/^\s+|\s+$/g,'');if(!n)return;
-  B.chars.push({id:B.nextId++,cid:null,name:n,role:$('newrole').value,base:1,flag:'',el:'',img:null,cur:1,inc:true});
+  B.chars.push({id:B.nextId++,cid:null,name:n,role:$('newrole').value,base:1,flag:'',el:'',img:null,max:3,cur:1,inc:true});
   $('newname').value='';saveB();renderBuilder();
 };
 $('suggest').onclick=function(){
