@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TenkafuMA - Builder d'équipe</title>
+<style>
+:root{--bg:#14161c;--panel:#1d2029;--panel2:#262a36;--line:#343949;--tx:#e8eaf0;--mut:#a3a9bb;--acc:#7aa2ff;--ok:#4cc27a;--warn:#e0a84a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:840px;margin:0 auto;padding:12px}
+h1{font-size:20px;margin:6px 0 10px}
+h2{font-size:16px;margin:0 0 8px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tab{flex:1;padding:10px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:8px;cursor:pointer;font:inherit;font-weight:600}
+.tab.on{background:var(--acc);color:#0b1020;border-color:var(--acc)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+label{color:var(--mut);font-size:13px}
+input[type=text],input[type=number],select{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;min-width:0}
+input[type=number]{width:64px}
+button{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:#0b1020;border-color:var(--acc);font-weight:700}
+button.on{background:var(--warn);color:#1a1200;border-color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:8px}
+.tile{background:var(--panel2);border:2px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.tile.off{opacity:.42}
+.tile.counter{border-color:var(--ok)}
+.head{display:flex;gap:8px;align-items:center}
+.pic{width:38px;height:38px;border-radius:6px;background:#10121a;flex:none;display:flex;align-items:center;justify-content:center;color:var(--mut);font-weight:700}
+img.pic{object-fit:cover}
+.nm{font-weight:700;line-height:1.2}
+.sub{font-size:12px;color:var(--mut)}
+.stars{color:#f2c94c;letter-spacing:1px}
+.step{display:flex;align-items:center;gap:6px;font-size:13px}
+.step span.v{min-width:18px;text-align:center;font-weight:700}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.res{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;background:var(--panel2)}
+.res .top{display:flex;justify-content:space-between;gap:8px;font-weight:700;margin-bottom:4px}
+.res .score{color:var(--ok)}
+.res ul{margin:4px 0 0 18px;padding:0;color:var(--mut);font-size:13px}
+.muted{color:var(--mut);font-size:13px}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.card{background:var(--panel2);border:2px solid var(--line);border-radius:8px;padding:10px}
+.card.today{border-color:var(--acc);background:#222a44}
+.card .mat{color:var(--warn);font-size:13px;margin-bottom:6px}
+.card label.t{display:flex;gap:6px;align-items:center;color:var(--tx);font-size:14px;padding:2px 0}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.disc{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.pair{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:13px}
+.pair .lb{width:56px;color:var(--mut)}
+.pair .v{min-width:22px;text-align:center;font-weight:700}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>TenkafuMA - Builder d'équipe</h1>
+<div class="tabs">
+  <button class="tab on" data-tab="builder" id="tab-builder">Builder</button>
+  <button class="tab" data-tab="suivi" id="tab-suivi">Suivi</button>
+</div>
+
+<section id="builder">
+  <div class="panel">
+    <div class="row">
+      <label for="enemy">Élément ennemi</label>
+      <select id="enemy"></select>
+      <button id="checkall">Tout cocher</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="row">
+      <label for="newname">Ajouter un perso</label>
+      <input type="text" id="newname" placeholder="Nom">
+      <select id="newrole"></select>
+      <button id="addchar">Ajouter</button>
+    </div>
+    <div class="grid" id="tiles"></div>
+  </div>
+  <div class="panel">
+    <div class="row"><button class="pri" id="suggest">Proposer les meilleures compos</button><span class="muted" id="suginfo"></span></div>
+    <div id="results"></div>
+  </div>
+</section>
+
+<section id="suivi" class="hidden">
+  <div class="panel"><h2>Farm quotidien</h2><div class="days" id="days"></div></div>
+  <div class="panel"><h2>Clés en stock</h2><div class="keys" id="keys"></div></div>
+  <div class="panel"><h2>Discipline</h2><div class="disc" id="disc"></div></div>
+</section>
+</div>
+
+<script>
+(function(root){
+'use strict';
+
+var KEY_B='tkfm_builder_v1', KEY_S='tkfm_suivi_v1';
+var ELEMENTS=['Feu','Eau','Vent','Lumière','Ténèbres'];
+var ROLES={Attacker:'Attaquant',Supporter:'Soutien',Healer:'Soigneur',Obstructer:'Obstructeur',Protector:'Protecteur'};
+var ROLE_W={Attacker:10,Supporter:9,Healer:7,Obstructer:7,Protector:5};
+var BASE_BONUS=[0,1,3,6];
+var COUNTERS={'Feu':['Vent'],'Vent':['Eau'],'Eau':['Feu'],'Lumière':['Ténèbres'],'Ténèbres':['Lumière']};
+var SYNERGIES=[
+['Aiko','Iris',9,"Aiko double le saignement d'Iris"],
+['Aiko','Minayomi',8,"Aiko relance l'ulti de Minayomi"],
+['Aiko','Irene',5,"Aiko double le gros soin d'Irene"],
+['Aiko','Noel',5,"Aiko relance l'ulti d'Idol Noel"],
+['Aiko','Tanocia',4,"Aiko + soutien = cycle d'ulti accéléré"],
+['Minayomi','Shizuka',5,'Défenses cassées cumulées'],
+['Irene','Leona',3,'Leona encaisse, Irene soigne'],
+['Irene','Nafrala',3,'Protecteur + soigneuse dédiée'],
+['Minayomi','Ibuki Shuten',3,'Deux attaquants mono-cible'],
+['Iris','Yoi',2,'Deux attaquants de zone']
+];
+var ROSTER=[
+['Lilinor','Attacker',2,'?','',null],['Noel','Supporter',3,'','Feu',126],['Zaskia','Attacker',2,'?','',null],
+['Ibuki Shuten','Attacker',3,'','Feu',145],['Ying-Ying','Healer',2,'','Eau',241],['Tanocia','Supporter',2,'','Lumière',255],
+['Janelle','Attacker',2,'','Vent',246],['Publicia','Obstructer',2,'','Ténèbres',251],['Tyrella','Attacker',2,'','Lumière',238],
+['Nafrala','Protector',2,'','Vent',236],['Shizuka','Obstructer',2,'','Eau',214],['Minayomi','Attacker',2,'','Feu',213],
+['Leona','Protector',3,'','Lumière',195],['Aiko','Supporter',2,'','Ténèbres',209],['Nana','Attacker',1,'','Vent',302],
+['Iyan','Healer',1,'','Lumière',313],['Jolina','Healer',1,'','Feu',311],['Sophie','Supporter',1,'','Eau',310],
+['Shiraka','Obstructer',1,'','Ténèbres',308],['Yoi','Attacker',1,'','Feu',307],['Marlene','Healer',1,'','Eau',306],
+['Sable','Obstructer',1,'','Ténèbres',305],['Dora','Protector',1,'','Vent',304],['Iris','Attacker',1,'','Feu',303],
+['Irene','Healer',1,'','Lumière',301]
+];
+var DAYS=[
+['Lundi','Feu+Vent / sex toys Feu'],['Mardi','Eau+Vent / sex toys Eau'],['Mercredi','Feu+Ténèbres / sex toys Vent'],
+['Jeudi','Feu+Lumière / sex toys Lumière'],['Vendredi','Eau+Ténèbres / sex toys Ténèbres'],
+['Samedi','Eau+Vent / tous les sex toys'],['Dimanche','Ténèbres+Lumière / tous les sex toys']
+];
+var TASKS=['War Drill','Business Time','Under Development','Expéditions','Histoire'];
+
+/* ---------- logique pure ---------- */
+function defaultBuilder(){
+  return {enemy:'',nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
+    return {id:i+1,name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:r[5],cur:r[2],inc:true};
+  })};
+}
+function defaultSuivi(){
+  var tasks=DAYS.map(function(){return TASKS.map(function(){return false;});});
+  var keys={};ELEMENTS.forEach(function(e){keys[e]={basic:0,adv:0};});
+  return {tasks:tasks,keys:keys,disc:{}};
+}
+function counters(a,b){return !!(a&&b&&COUNTERS[a]&&COUNTERS[a].indexOf(b)>=0);}
+function isValid(team){
+  var a=0,sh=0,p=0;
+  team.forEach(function(c){if(c.role==='Attacker')a++;if(c.role==='Supporter'||c.role==='Healer')sh++;if(c.role==='Protector')p++;});
+  if(a<1||sh<1||p>1) return false;
+  if(p===1&&sh<2) return false;
+  return true;
+}
+function teamType(team){
+  var n={Attacker:0,Obstructer:0,Protector:0,SH:0};
+  team.forEach(function(c){if(c.role==='Supporter'||c.role==='Healer')n.SH++;else n[c.role]++;});
+  return n.Attacker+'A/'+n.Obstructer+'O/'+n.Protector+'P/'+n.SH+'S';
+}
+function scoreTeam(team,enemy){
+  var s=0,notes=[],a=0,su=0,he=0;
+  team.forEach(function(c){
+    s+=ROLE_W[c.role];
+    s+=BASE_BONUS[Math.min(c.base,3)];
+    s+=2*Math.max(0,c.cur-c.base);
+    if(c.role==='Attacker')a++;if(c.role==='Supporter')su++;if(c.role==='Healer')he++;
+    if(enemy){
+      if(counters(c.el,enemy)){s+=6;notes.push(c.name+' contre l\'élément ennemi (+6)');}
+      if(counters(enemy,c.el)){s-=3;notes.push(c.name+' est contré par l\'ennemi (-3)');}
+    }
+  });
+  var names={};team.forEach(function(c){names[c.name]=1;});
+  var syn=[];
+  SYNERGIES.forEach(function(y){if(names[y[0]]&&names[y[1]]){s+=y[2];syn.push(y[0]+' + '+y[1]+' : '+y[3]+' (+'+y[2]+')');}});
+  if(su===0){s-=8;notes.push('Aucun soutien (-8)');}
+  if(he===0){s-=4;notes.push('Aucun soigneur (-4)');}
+  if(he>2){s-=5;notes.push('Plus de 2 soigneurs (-5)');}
+  if(a>=3){s+=4;notes.push('3 attaquants ou plus (+4)');}
+  if(su+he>=3){s+=3;notes.push('3 soutiens/soigneurs ou plus (+3)');}
+  return {score:s,syn:syn,notes:notes};
+}
+function bestTeams(chars,enemy,top){
+  var pool=chars.filter(function(c){return c.inc;}),n=pool.length,out=[],total=0;
+  for(var i=0;i<n-4;i++)for(var j=i+1;j<n-3;j++)for(var k=j+1;k<n-2;k++)for(var l=k+1;l<n-1;l++)for(var m=l+1;m<n;m++){
+    var t=[pool[i],pool[j],pool[k],pool[l],pool[m]];
+    if(!isValid(t))continue;
+    total++;
+    var r=scoreTeam(t,enemy);
+    out.push({team:t,score:r.score,syn:r.syn,notes:r.notes,type:teamType(t)});
+  }
+  out.sort(function(x,y){return y.score-x.score;});
+  return {list:out.slice(0,top||5),total:total};
+}
+
+/* ---------- persistance ---------- */
+function load(key,def,store){
+  try{var raw=store.getItem(key);if(raw){var o=JSON.parse(raw);if(o&&typeof o==='object')return o;}}catch(e){}
+  return def();
+}
+function save(key,obj,store){try{store.setItem(key,JSON.stringify(obj));}catch(e){}}
+
+var api={ELEMENTS:ELEMENTS,DAYS:DAYS,TASKS:TASKS,defaultBuilder:defaultBuilder,defaultSuivi:defaultSuivi,
+  isValid:isValid,teamType:teamType,scoreTeam:scoreTeam,bestTeams:bestTeams,counters:counters,load:load,save:save,KEY_B:KEY_B,KEY_S:KEY_S};
+if(typeof document==='undefined'){root.TKFM=api;return;}
+
+/* ---------- interface ---------- */
+var B,S,results=null,store;
+try{store=root.localStorage;store.getItem(KEY_B);}catch(e){var mem={};store={getItem:function(k){return mem[k]||null;},setItem:function(k,v){mem[k]=v;}};}
+B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
+(function fix(){var ds=defaultSuivi();
+  if(!Array.isArray(S.tasks))S.tasks=ds.tasks;
+  S.tasks=ds.tasks.map(function(r,i){return r.map(function(_,j){return !!(S.tasks[i]&&S.tasks[i][j]);});});
+  S.keys=S.keys||{};ELEMENTS.forEach(function(e){S.keys[e]=S.keys[e]||{basic:0,adv:0};});
+  S.disc=S.disc||{};
+  if(!Array.isArray(B.chars))B=defaultBuilder();
+})();
+function saveB(){save(KEY_B,B,store);}
+function saveS(){save(KEY_S,S,store);}
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function opts(list,sel,blank){var h=blank?'<option value="">'+blank+'</option>':'';list.forEach(function(x){var v=x[0],t=x[1];h+='<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(t)+'</option>';});return h;}
+var elList=ELEMENTS.map(function(e){return [e,e];});
+var roleList=Object.keys(ROLES).map(function(r){return [r,ROLES[r]];});
+
+function renderBuilder(){
+  $('enemy').innerHTML=opts(elList,B.enemy,'Aucun');
+  $('newrole').innerHTML=opts(roleList,'Attacker');
+  var h='';
+  B.chars.forEach(function(c){
+    var pic=c.img?'<img class="pic" src="img/char_small_'+c.img+'.png" width="38" height="38" alt="" data-fb="1">':'<div class="pic">?</div>';
+    var cls='tile'+(c.inc?'':' off')+(counters(c.el,B.enemy)?' counter':'');
+    h+='<div class="'+cls+'" data-id="'+c.id+'"><div class="head">'+pic+'<div><div class="nm">'+esc(c.name)+(c.flag?' <span class="sub">('+esc(c.flag)+')</span>':'')+'</div>'
+      +'<div class="sub">'+ROLES[c.role]+' - <span class="stars">'+c.base+'★</span></div></div></div>'
+      +'<select data-act="el">'+opts(elList,c.el,'Sans élément')+'</select>'
+      +'<div class="step"><span>Étoiles</span><button data-act="dec">−</button><span class="v">'+c.cur+'</span><button data-act="inc">+</button></div>'
+      +'<label class="chk"><input type="checkbox" data-act="inc-chk"'+(c.inc?' checked':'')+'> Inclure</label></div>';
+  });
+  $('tiles').innerHTML=h;
+  var imgs=$('tiles').getElementsByTagName('img');
+  for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
+}
+function renderResults(){
+  if(!results){$('results').innerHTML='';return;}
+  if(!results.list.length){$('results').innerHTML='<p class="muted">Aucune compo valide avec les persos cochés.</p>';return;}
+  var h='';
+  results.list.forEach(function(r,i){
+    h+='<div class="res"><div class="top"><span>#'+(i+1)+' - '+r.type+'</span><span class="score">'+r.score+' pts</span></div>'
+      +'<div>'+r.team.map(function(c){return esc(c.name);}).join(', ')+'</div>';
+    var items=r.syn.concat(r.notes);
+    if(items.length)h+='<ul>'+items.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
+    h+='</div>';
+  });
+  $('results').innerHTML=h;
+}
+function today(){return (new Date().getDay()+6)%7;}
+function renderSuivi(){
+  var h='',t=today();
+  DAYS.forEach(function(d,i){
+    h+='<div class="card'+(i===t?' today':'')+'"><h2>'+d[0]+(i===t?' (aujourd\'hui)':'')+'</h2><div class="mat">'+esc(d[1])+'</div>';
+    TASKS.forEach(function(k,j){h+='<label class="t"><input type="checkbox" data-task="'+i+'-'+j+'"'+(S.tasks[i][j]?' checked':'')+'> '+k+'</label>';});
+    h+='</div>';
+  });
+  $('days').innerHTML=h;
+  h='';
+  ELEMENTS.forEach(function(e){
+    h+='<div class="card"><h2>'+e+'</h2>'
+      +'<div class="pair"><span class="lb">Basiques</span><button data-key="'+e+'|basic|-1">−</button><span class="v">'+S.keys[e].basic+'</span><button data-key="'+e+'|basic|1">+</button></div>'
+      +'<div class="pair"><span class="lb">Avancées</span><button data-key="'+e+'|adv|-1">−</button><span class="v">'+S.keys[e].adv+'</span><button data-key="'+e+'|adv|1">+</button></div></div>';
+  });
+  $('keys').innerHTML=h;
+  h='';
+  B.chars.forEach(function(c,idx){
+    var d=S.disc[c.name]; if(!d){d={v:[0,0,0],room:idx+1,open:false,anal:false};S.disc[c.name]=d;}
+    h+='<div class="card"><h2>'+esc(c.name)+'</h2>';
+    for(var p=0;p<3;p++)h+='<div class="pair"><span class="lb">Palier '+(p+1)+'</span><button data-disc="'+esc(c.name)+'|'+p+'|-1">−</button><span class="v">'+d.v[p]+'</span><button data-disc="'+esc(c.name)+'|'+p+'|1">+</button></div>';
+    h+='<div class="pair"><span class="lb">Chambre</span><input type="number" min="1" max="999" value="'+d.room+'" data-room="'+esc(c.name)+'">'
+      +'<button class="'+(d.open?'on':'')+'" data-open="'+esc(c.name)+'">'+(d.open?'Ouverte':'Fermée')+'</button>'
+      +'<button class="'+(d.anal?'on':'')+'" data-anal="'+esc(c.name)+'" title="Scène anale">A</button></div></div>';
+  });
+  $('disc').innerHTML=h;
+}
+function findChar(id){for(var i=0;i<B.chars.length;i++)if(B.chars[i].id==id)return B.chars[i];}
+function tabTo(name){
+  $('builder').className=name==='builder'?'':'hidden';$('suivi').className=name==='suivi'?'':'hidden';
+  $('tab-builder').className='tab'+(name==='builder'?' on':'');$('tab-suivi').className='tab'+(name==='suivi'?' on':'');
+  if(name==='suivi')renderSuivi();
+}
+document.addEventListener('click',function(e){
+  var t=e.target;
+  if(t.getAttribute('data-tab')){tabTo(t.getAttribute('data-tab'));return;}
+  var tile=t.closest?t.closest('.tile'):null,act=t.getAttribute('data-act');
+  if(tile&&(act==='inc'||act==='dec')){var c=findChar(tile.getAttribute('data-id'));c.cur=Math.max(0,Math.min(5,c.cur+(act==='inc'?1:-1)));saveB();renderBuilder();return;}
+  var k=t.getAttribute('data-key');
+  if(k){var p=k.split('|');S.keys[p[0]][p[1]]=Math.max(0,S.keys[p[0]][p[1]]+Number(p[2]));saveS();renderSuivi();return;}
+  var dd=t.getAttribute('data-disc');
+  if(dd){var q=dd.split('|'),o=S.disc[q[0]];o.v[+q[1]]=Math.max(0,o.v[+q[1]]+Number(q[2]));saveS();renderSuivi();return;}
+  var op=t.getAttribute('data-open');
+  if(op){S.disc[op].open=!S.disc[op].open;saveS();renderSuivi();return;}
+  var an=t.getAttribute('data-anal');
+  if(an){var o2=S.disc[an];o2.anal=!o2.anal;if(o2.anal)o2.open=true;saveS();renderSuivi();return;}
+});
+document.addEventListener('change',function(e){
+  var t=e.target,act=t.getAttribute('data-act');
+  var tile=t.closest?t.closest('.tile'):null;
+  if(tile&&act==='el'){findChar(tile.getAttribute('data-id')).el=t.value;saveB();renderBuilder();return;}
+  if(tile&&act==='inc-chk'){findChar(tile.getAttribute('data-id')).inc=t.checked;saveB();renderBuilder();return;}
+  var tk=t.getAttribute('data-task');
+  if(tk){var p=tk.split('-');S.tasks[+p[0]][+p[1]]=t.checked;saveS();return;}
+  var rm=t.getAttribute('data-room');
+  if(rm){S.disc[rm].room=Math.max(1,parseInt(t.value,10)||1);saveS();return;}
+});
+$('enemy').onchange=function(){B.enemy=this.value;saveB();renderBuilder();};
+$('checkall').onclick=function(){B.chars.forEach(function(c){c.inc=true;});saveB();renderBuilder();};
+$('reset').onclick=function(){
+  if(!root.confirm('Restaurer le roster d\'origine ? Les étoiles, exclusions et ajouts seront perdus.'))return;
+  B=defaultBuilder();saveB();results=null;renderBuilder();renderResults();$('suginfo').textContent='';
+};
+$('addchar').onclick=function(){
+  var n=$('newname').value.replace(/^\s+|\s+$/g,'');if(!n)return;
+  B.chars.push({id:B.nextId++,name:n,role:$('newrole').value,base:1,flag:'',el:'',img:null,cur:1,inc:true});
+  $('newname').value='';saveB();renderBuilder();
+};
+$('suggest').onclick=function(){
+  results=bestTeams(B.chars,B.enemy,5);
+  $('suginfo').textContent=results.total+' compos valides évaluées';
+  renderResults();
+};
+renderBuilder();
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+</body>
+</html>
