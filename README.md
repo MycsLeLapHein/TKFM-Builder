@@ -8,7 +8,7 @@ Tout est local : aucune requête sortante, aucune API au runtime, aucune dépend
 
 - `index.html` : l'application (HTML, CSS et JS inline)
 - `README.md` : ce fichier
-- `data/characters.js` : `window.CHARACTERS`, base de 245 personnages (id, nom, nom natif, élément, rôle, rareté, maxStars, date de sortie, image)
+- `data/characters.js` : `window.CHARACTERS`, base de 245 personnages (id, nom, nom natif, élément, rôle, rareté, maxStars, date de sortie, initHP, initATK, image)
 - `img/` : un portrait `<id>.png` (128x128) par personnage.
 
 ## Utilisation

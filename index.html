@@ -56,6 +56,10 @@ img.pic{object-fit:cover}
 .pair .lb{width:56px;color:var(--mut)}
 .pair .v{min-width:22px;text-align:center;font-weight:700}
 .hidden{display:none}
+.lead{color:#f2c94c;font-weight:700;white-space:nowrap}
+.crown{width:14px;height:14px;vertical-align:-2px;fill:#f2c94c}
+.warn{color:var(--warn);font-size:13px;margin:4px 0}
+.recap{font-size:13px;color:var(--mut);margin-top:4px}
 .sug{display:flex;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:4px}
 .rm{align-self:flex-start}
 </style>
@@ -152,10 +156,19 @@ var DAYS=[
 var TASKS=['War Drill','Business Time','Under Development','Expéditions','Histoire'];
 
 /* ---------- logique pure ---------- */
-function maxFor(cid,fallback){
+function infoFor(cid){
   var L=root.CHARACTERS||[];
-  for(var i=0;i<L.length;i++)if(L[i].id===cid&&L[i].maxStars)return L[i].maxStars;
-  return fallback||3;
+  for(var i=0;i<L.length;i++)if(L[i].id===cid)return L[i];
+  return null;
+}
+function maxFor(cid,fallback){var c=infoFor(cid);return (c&&c.maxStars)||fallback||3;}
+var RAR_RANK={N:0,R:1,SR:2,SSR:3},RAR_BY_STARS=['N','R','SR','SSR'];
+function leaderCmp(a,b){
+  return ((b.max||3)-(a.max||3))||((RAR_RANK[b.rar]||0)-(RAR_RANK[a.rar]||0))||((b.atk||0)-(a.atk||0))||((b.hp||0)-(a.hp||0));
+}
+function recap(team){
+  var a=0,p=0,su=0;team.forEach(function(c){if(c.role==='Attacker')a++;else if(c.role==='Protector')p++;else if(c.role==='Supporter'||c.role==='Healer')su++;});
+  return a+' ATK / '+p+' PROT / '+su+' SUP';
 }
 function defaultBuilder(){
   return {enemy:'',team:[],sort:'def',prio:false,nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
@@ -204,18 +217,32 @@ function scoreTeam(team,enemy){
   return {score:s,syn:syn,notes:notes};
 }
 function bestTeams(chars,enemy,top){
-  var pool=chars.filter(function(c){return c.inc;}),n=pool.length,out=[],total=0;
-  for(var i=0;i<n-4;i++)for(var j=i+1;j<n-3;j++)for(var k=j+1;k<n-2;k++)for(var l=k+1;l<n-1;l++)for(var m=l+1;m<n;m++){
-    var t=[pool[i],pool[j],pool[k],pool[l],pool[m]];
-    if(!isValid(t))continue;
-    total++;
-    var r=scoreTeam(t,enemy);
-    out.push({team:t,score:r.score,syn:r.syn,notes:r.notes,type:teamType(t)});
+  var pool=chars.filter(function(c){return c.inc;}),warn=[],out=[],total=0;
+  var atk=pool.filter(function(c){return c.role==='Attacker';});
+  var sh=pool.filter(function(c){return c.role==='Supporter'||c.role==='Healer';});
+  var prs=pool.filter(function(c){return c.role==='Protector';});
+  var hasProt=prs.length>0,fallback=false;
+  if(!hasProt&&pool.length){
+    var tank=pool.slice().sort(function(x,y){return (y.hp||0)-(x.hp||0);})[0];
+    warn.push('Aucun tank dans le roster');
+    fallback=true;prs=[tank];
+    atk=atk.filter(function(c){return c!==tank;});sh=sh.filter(function(c){return c!==tank;});
+  }
+  if(atk.length<2)warn.push('Pas assez d\'attaquants cochés (2 requis)');
+  if(sh.length<2)warn.push('Pas assez de soutiens/soigneurs cochés (2 requis)');
+  if(atk.length>=2&&sh.length>=2&&prs.length){
+    for(var p=0;p<prs.length;p++)for(var i=0;i<atk.length-1;i++)for(var j=i+1;j<atk.length;j++)for(var k=0;k<sh.length-1;k++)for(var l=k+1;l<sh.length;l++){
+      var team=[atk[i],atk[j],prs[p],sh[k],sh[l]];
+      if(hasProt&&!team.some(function(c){return c.role==='Protector';}))continue;
+      total++;
+      var r=scoreTeam(team,enemy);
+      var ord=team.slice().sort(leaderCmp);
+      out.push({team:ord,leader:ord[0],score:r.score,syn:r.syn,notes:r.notes,type:teamType(team),recap:recap(team),fallback:fallback});
+    }
   }
   out.sort(function(x,y){return y.score-x.score;});
-  return {list:out.slice(0,top||5),total:total};
+  return {list:out.slice(0,top||5),total:total,warn:warn};
 }
-
 /* ---------- persistance ---------- */
 function load(key,def,store){
   try{var raw=store.getItem(key);if(raw){var o=JSON.parse(raw);if(o&&typeof o==='object')return o;}}catch(e){}
@@ -223,7 +250,7 @@ function load(key,def,store){
 }
 function save(key,obj,store){try{store.setItem(key,JSON.stringify(obj));}catch(e){}}
 
-var api={ELEMENTS:ELEMENTS,DAYS:DAYS,TASKS:TASKS,defaultBuilder:defaultBuilder,defaultSuivi:defaultSuivi,
+var api={leaderCmp:leaderCmp,recap:recap,ELEMENTS:ELEMENTS,DAYS:DAYS,TASKS:TASKS,defaultBuilder:defaultBuilder,defaultSuivi:defaultSuivi,
   maxFor:maxFor,isValid:isValid,teamType:teamType,scoreTeam:scoreTeam,bestTeams:bestTeams,counters:counters,load:load,save:save,KEY_B:KEY_B,KEY_S:KEY_S};
 if(typeof document==='undefined'){root.TKFM=api;return;}
 
@@ -239,7 +266,8 @@ B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
   if(!Array.isArray(B.chars))B=defaultBuilder();
   B.chars.forEach(function(c){if(c.cid===undefined)c.cid=null;if(c.cid!==null)c.cid=String(c.cid);});
   if(!Array.isArray(B.team))B.team=[];
-  B.chars.forEach(function(c){c.max=c.cid?maxFor(c.cid,c.max):(c.max||3);});
+  B.chars.forEach(function(c){var i=c.cid?infoFor(c.cid):null;
+    c.max=i?(i.maxStars||3):(c.max||3);c.hp=i?i.initHP:(c.hp||0);c.atk=i?i.initATK:(c.atk||0);c.rar=i?i.rarity:RAR_BY_STARS[Math.max(0,Math.min(3,c.base))];});
   if(!B.sort)B.sort='def';
   if(!B.nextId)B.nextId=B.chars.reduce(function(m,c){return Math.max(m,c.id);},0)+1;
 })();
@@ -273,17 +301,19 @@ function renderBuilder(){
   var imgs=$('tiles').getElementsByTagName('img');
   for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
 }
+var CROWN='<svg class="crown" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 12l-1-8 4 3 4-5 4 5 4-3-1 8z"/><rect x="1" y="13" width="14" height="2"/></svg>';
+function names(team){return team.map(function(c,i){return (i===0?'<span class="lead">'+CROWN+' Leader</span> ':'')+esc(c.name);}).join(', ');}
 function renderTeam(){
   var m=B.team.map(function(id){return findChar(id);}).filter(Boolean);
-  $('team').innerHTML=m.length?m.map(function(c){return '<span class="nm">'+esc(c.name)+'</span> <span class="sub">('+ROLES[c.role]+(c.el?', '+c.el:'')+')</span>';}).join(' ; '):'Aucun roster choisi.';
+  $('team').innerHTML=m.length?names(m)+'<div class="recap">'+recap(m)+'</div>':'Aucun roster choisi.';
 }
 function renderResults(){
   if(!results){$('results').innerHTML='';return;}
-  if(!results.list.length){$('results').innerHTML='<p class="muted">Aucune compo valide avec les persos cochés.</p>';return;}
-  var h='';
+  var h=results.warn.map(function(w){return '<div class="warn">'+esc(w)+'</div>';}).join('');
+  if(!results.list.length){$('results').innerHTML=h+'<p class="muted">Aucune compo possible avec les persos cochés.</p>';return;}
   results.list.forEach(function(r,i){
     h+='<div class="res"><div class="top"><span>#'+(i+1)+' - '+r.type+'</span><span class="score">'+r.score+' pts</span></div>'
-      +'<div>'+r.team.map(function(c){return esc(c.name);}).join(', ')+'</div>';
+      +'<div>'+names(r.team)+'</div><div class="recap">'+r.recap+(r.fallback?' - tank de repli, aucun Protector dans le roster':'')+'</div>';
     var items=r.syn.concat(r.notes);
     if(items.length)h+='<ul>'+items.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
     h+='<button data-pick="'+i+'">Choisir ce roster de 5</button></div>';
@@ -363,7 +393,7 @@ function addFromBase(cid){
   var c=null;window.CHARACTERS.forEach(function(x){if(x.id===cid)c=x;});
   if(!c||inRoster(cid))return;
   var b=RAR_STARS[c.rarity]||0;
-  B.chars.push({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,max:c.maxStars||3,cur:b,inc:true});
+  B.chars.push({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,max:c.maxStars||3,hp:c.initHP||0,atk:c.initATK||0,rar:c.rarity,cur:b,inc:true});
   $('search').value='';saveB();renderBuilder();renderSugs();
 }
 $('search').oninput=renderSugs;
@@ -378,7 +408,7 @@ $('reset').onclick=function(){
 };
 $('addchar').onclick=function(){
   var n=$('newname').value.replace(/^\s+|\s+$/g,'');if(!n)return;
-  B.chars.push({id:B.nextId++,cid:null,name:n,role:$('newrole').value,base:1,flag:'',el:'',img:null,max:3,cur:1,inc:true});
+  B.chars.push({id:B.nextId++,cid:null,name:n,role:$('newrole').value,base:1,flag:'',el:'',img:null,max:3,hp:0,atk:0,rar:'R',cur:1,inc:true});
   $('newname').value='';saveB();renderBuilder();
 };
 $('suggest').onclick=function(){
