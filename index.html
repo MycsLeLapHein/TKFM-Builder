@@ -296,11 +296,18 @@ var OBTENIR_OVERRIDE=root.OBTENIR_OVERRIDE||{};
 var ACQ_LABEL={limite:'Bannière limitée',event:'Événement à surveiller',perm:'Pool permanent'};
 var TIER_ORDER={S:0,A:1,B:2,C:3,D:4};
 var TIER_WHY={S:'Priorité absolue : meilleur investissement du jeu.',A:'Très fort : à viser dès que possible.',B:'Bon à prendre pour compléter une équipe.',C:'Intérêt limité : à prendre seulement par défaut.',D:'Faible : aucun intérêt prioritaire.'};
+var ROLE_WHY={Attacker:'dégâts élevés',Supporter:'soutien qui accélère toute l\'équipe',Healer:'soins solides',Obstructer:'contrôle de l\'ennemi',Protector:'tank qui protège l\'équipe'};
+function whyFor(c,tier){
+  var m=c.maxStars+'★';
+  if(tier==='S')return ROLES[c.role]+' '+c.element+' montant à '+m+' : '+ROLE_WHY[c.role]+', priorité absolue.';
+  if(tier==='A')return ROLES[c.role]+' '+c.element+' montant à '+m+' : '+ROLE_WHY[c.role]+', très bon investissement.';
+  return TIER_WHY[tier];
+}
 function obtenirInfo(c){
   var o=OBTENIR_OVERRIDE[c.id]||{};
   var tier=o.tier||c.tier||'D';
   var a=o.acq||(c.acquisition==='limite'?'limite':'perm');
-  return {tier:tier,acq:a,why:o.why||TIER_WHY[tier]};
+  return {tier:tier,acq:a,why:o.why||whyFor(c,tier)};
 }
 function obtenir(chars,all,flt){
   all=all||root.CHARACTERS||[];flt=flt||{};
@@ -309,7 +316,7 @@ function obtenir(chars,all,flt){
   all.forEach(function(c){
     if(have[c.id])return;
     var i=obtenirInfo(c);
-    if(i.tier==='S'||i.tier==='A')total++;
+    if(i.tier==='S'||i.tier==='A'||i.tier==='B')total++;
     if(flt.el&&c.element!==flt.el)return;
     if(flt.role&&c.role!==flt.role)return;
     pool.push({c:c,tier:i.tier,acq:i.acq,why:i.why,gap:''});
