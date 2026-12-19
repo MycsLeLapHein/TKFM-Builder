@@ -133,7 +133,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="13";
+var APP_VERSION="15";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -141,7 +141,9 @@ document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 'use strict';
 
 var VER=root.APP_VERSION||'0';
-var KEY_B='tkfm_roster_v'+VER, KEY_S='tkfm_track_v'+VER;
+/* Clés stables : la box (roster + étoiles) survit aux changements d'APP_VERSION, qui ne sert qu'au cache de data/characters.js.
+   Les anciennes clés versionnées (tkfm_roster_v<N>, tkfm_track_v<N>) sont migrées une fois vers les clés stables. */
+var KEY_B='tkfm_roster', KEY_S='tkfm_track';
 var ELEMENTS=['Feu','Eau','Vent','Lumière','Ténèbres'];
 var ROLES={Attacker:'Attaquant',Supporter:'Soutien',Healer:'Soigneur',Obstructer:'Obstructeur',Protector:'Protecteur'};
 var ROLE_W={Attacker:10,Supporter:9,Healer:7,Obstructer:7,Protector:5};
@@ -382,10 +384,16 @@ if(typeof document==='undefined'){root.TKFM=api;return;}
 /* ---------- interface ---------- */
 var B,S,results=null,store,editId=null;
 try{store=root.localStorage;store.getItem(KEY_B);}catch(e){var mem={};store={getItem:function(k){return mem[k]||null;},setItem:function(k,v){mem[k]=v;}};}
-(function purge(){
-  try{var del=[];for(var i=0;i<store.length;i++){var k=store.key(i);
-    if(/^tkfm_(roster|track|suivi)_v/.test(k)&&k!==KEY_B&&k!==KEY_S)del.push(k);}
-    del.forEach(function(k){store.removeItem(k);});}catch(e){}
+(function migrate(){
+  /* reprend la sauvegarde versionnée la plus récente si la clé stable n'existe pas encore, puis supprime les anciennes clés */
+  try{
+    var legacy={roster:[],track:[],suivi:[]};
+    for(var i=0;i<store.length;i++){var k=store.key(i),m=/^tkfm_(roster|track|suivi)_v(\d+)$/.exec(k||'');if(m)legacy[m[1]].push({k:k,v:+m[2]});}
+    function newest(a){a.sort(function(x,y){return y.v-x.v;});return a[0]&&a[0].k;}
+    if(!store.getItem(KEY_B)){var r=newest(legacy.roster);if(r){var raw=store.getItem(r);try{if(JSON.parse(raw)&&Array.isArray(JSON.parse(raw).chars))store.setItem(KEY_B,raw);}catch(e){}}}
+    if(!store.getItem(KEY_S)){var t=newest(legacy.track.concat(legacy.suivi));if(t){var raw2=store.getItem(t);try{if(JSON.parse(raw2)&&Array.isArray(JSON.parse(raw2).tasks))store.setItem(KEY_S,raw2);}catch(e){}}}
+    legacy.roster.concat(legacy.track,legacy.suivi).forEach(function(x){store.removeItem(x.k);});
+  }catch(e){}
 })();
 B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
 (function fix(){var ds=defaultSuivi();
@@ -404,7 +412,16 @@ B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
   if(!B.sort)B.sort='def';
   if(!B.nextId)B.nextId=B.chars.reduce(function(m,c){return Math.max(m,c.id);},0)+1;
 })();
-function saveB(){save(KEY_B,B,store);}
+/* On ne persiste que ce qui appartient à l'utilisateur (ajouts, étoiles, inclusion, plafond forcé) : élément, rôle, rareté, PV/ATK, date et plafond de base sont toujours relus depuis la base par id. */
+function slimB(){
+  var o={};Object.keys(B).forEach(function(k){o[k]=B[k];});
+  o.chars=B.chars.map(function(c){
+    if(!(c.cid&&infoFor(c.cid)))return c;
+    var r={id:c.id,cid:c.cid,name:c.name,base:c.base,flag:c.flag,cur:c.cur,inc:c.inc};
+    if(c.maxOv)r.maxOv=c.maxOv;return r;});
+  return o;
+}
+function saveB(){save(KEY_B,slimB(),store);}
 function saveS(){save(KEY_S,S,store);}
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
