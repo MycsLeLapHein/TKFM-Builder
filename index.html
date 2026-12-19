@@ -133,7 +133,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="11";
+var APP_VERSION="12";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -186,6 +186,12 @@ function infoFor(cid){
   for(var i=0;i<L.length;i++)if(L[i].id===cid)return L[i];
   return null;
 }
+/* Source de vérité : élément, rôle et rareté viennent TOUJOURS de data/characters.js (résolu par id). Seul le niveau d'étoiles est persisté. */
+function resolveFromBase(c){
+  var i=c.cid?infoFor(String(c.cid)):null;
+  if(i){c.el=i.element;c.role=i.role;c.rar=i.rarity;}
+  return c;
+}
 function maxFor(cid,fallback){var c=infoFor(cid);return (c&&c.maxStars)||fallback||3;}
 var RAR_RANK={N:0,R:1,SR:2,SSR:3},RAR_BY_STARS=['N','R','SR','SSR'];
 function leaderCmp(a,b){
@@ -197,7 +203,7 @@ function recap(team){
 }
 function defaultBuilder(){
   return {enemy:'',team:[],sort:'def',prio:false,nextId:ROSTER.length+1,chars:ROSTER.map(function(r,i){
-    return {id:i+1,cid:r[5],name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:'img/'+r[5]+'.png',max:maxFor(r[5],3),maxData:maxFor(r[5],3),cur:r[2],inc:true};
+    return resolveFromBase({id:i+1,cid:r[5],name:r[0],role:r[1],base:r[2],flag:r[3],el:r[4],img:'img/'+r[5]+'.png',max:maxFor(r[5],3),maxData:maxFor(r[5],3),cur:r[2],inc:true});
   })};
 }
 function defaultSuivi(){
@@ -207,18 +213,18 @@ function defaultSuivi(){
 }
 function counters(a,b){return !!(a&&b&&COUNTERS[a]&&COUNTERS[a].indexOf(b)>=0);}
 function roleCount(team){
-  var n={A:0,P:0,H:0,SHO:0};
-  team.forEach(function(c){if(c.role==='Attacker')n.A++;else if(c.role==='Protector')n.P++;else{n.SHO++;if(c.role==='Healer')n.H++;}});
+  var n={A:0,P:0,H:0,O:0,SHO:0};/* SHO = Supporter+Healer (champ role exact) ; O = Obstructer, compté à part */
+  team.forEach(function(c){if(c.role==='Attacker')n.A++;else if(c.role==='Protector')n.P++;else if(c.role==='Obstructer')n.O++;else{n.SHO++;if(c.role==='Healer')n.H++;}});
   return n;
 }
 /* Gabarit dur. need={prot:bool,heal:bool} : roles disponibles dans le roster.
-   level 0 = gabarit strict ; 1 = sans soigneur ; 2 = + sans "2 soutiens" ; 3 = + sans Protector. Jamais plus de 3 Attacker. */
+   level 0 = gabarit strict (1 Protector, exactement 2 Attacker si le roster en a >=2, 2 Supporter/Healer) ; 1 = sans soigneur ; 2 = + sans "2 soutiens" ni "exactement 2 Attacker" ; 3 = + sans Protector. Jamais plus de 3 Attacker. */
 function isValid(team,need,level){
-  need=need||{prot:true,heal:false};level=level||0;
+  need=need||{prot:true,heal:false,atk2:false};level=level||0;
   if(team.length!==5)return false;
   var n=roleCount(team);
   if(n.A>3||n.A<1)return false;
-  if(level<2&&(n.A>2||n.SHO!==2))return false;
+  if(level<2&&(n.A>2||n.SHO!==2||(need.atk2&&n.A!==2)))return false;
   if(n.P>1)return false;
   if(level<3&&need.prot&&n.P!==1)return false;
   if(level<1&&need.heal&&n.H<1)return false;
@@ -235,7 +241,7 @@ function missingRoles(team){
 function teamType(team){
   var n={Attacker:0,Obstructer:0,Protector:0,SH:0};
   team.forEach(function(c){if(c.role==='Supporter'||c.role==='Healer')n.SH++;else n[c.role]++;});
-  return n.Attacker+'A/'+n.Obstructer+'O/'+n.Protector+'P/'+n.SH+'S';
+  return n.Attacker+'A/'+(n.Obstructer?n.Obstructer+'O/':'')+n.Protector+'P/'+n.SH+'S';
 }
 function scoreTeam(team,enemy){
   var s=0,notes=[],a=0,su=0,he=0;
@@ -243,7 +249,9 @@ function scoreTeam(team,enemy){
     s+=ROLE_W[c.role];
     s+=BASE_BONUS[Math.min(c.base,3)];
     s+=2*Math.max(0,c.cur-c.base);
-    var pw=POWER[c.max||3]||0;if(pw){s+=pw;notes.push(c.name+' plafond '+(c.max||3)+'★ ('+(pw>0?'+':'')+pw+')');}
+    var pw=POWER[c.max||3]||0;
+    if(pw<0&&c.role==='Protector'&&enemy&&counters(c.el,enemy)){notes.push(c.name+' tank qui contre '+enemy+' : plafond '+(c.max||3)+'★ non pénalisé');pw=0;}
+    if(pw){s+=pw;notes.push(c.name+' plafond '+(c.max||3)+'★ ('+(pw>0?'+':'')+pw+')');}
     if(c.role==='Attacker')a++;if(c.role==='Supporter')su++;if(c.role==='Healer')he++;
     if(enemy){
       var strong=c.role==='Attacker'||c.role==='Healer';
@@ -263,7 +271,12 @@ function scoreTeam(team,enemy){
 }
 function bestTeams(chars,enemy,top){
   var pool=chars.filter(function(c){return c.inc;}),warn=[],valid=[],total=0,level=0,banner='';
-  var need={prot:pool.some(function(c){return c.role==='Protector';}),heal:pool.some(function(c){return c.role==='Healer';})};
+  /* slot tank : si un Protector du roster contre le stage, seuls les Protector qui contrent restent candidats (même avec moins d'étoiles) */
+  var protAll=pool.filter(function(c){return c.role==='Protector';});
+  var protCt=enemy?protAll.filter(function(c){return counters(c.el,enemy);}):[];
+  var noProtCounter=!!enemy&&protAll.length>0&&protCt.length===0;
+  if(protCt.length)pool=pool.filter(function(c){return c.role!=='Protector'||counters(c.el,enemy);});
+  var need={prot:pool.some(function(c){return c.role==='Protector';}),heal:pool.some(function(c){return c.role==='Healer';}),atk2:pool.filter(function(c){return c.role==='Attacker';}).length>=2};
   var n=pool.length,idx=[];
   function enumerate(lv){
     var res=[];
@@ -287,9 +300,9 @@ function bestTeams(chars,enemy,top){
     if(!need.prot)miss.push('Protector');
     if(!need.heal)miss.push('Healer');
     var na=pool.filter(function(c){return c.role==='Attacker';}).length;
-    var ns=pool.filter(function(c){return c.role!=='Attacker'&&c.role!=='Protector';}).length;
+    var ns=pool.filter(function(c){return c.role==='Supporter'||c.role==='Healer';}).length;
     if(na<2)miss.push(na?'1 Attacker de plus':'Attacker');
-    if(ns<2)miss.push('Supporter/Healer/Obstructer ('+ns+'/2)');
+    if(ns<2)miss.push('Supporter/Healer ('+ns+'/2)');
     var relax=['soigneur','2 soutiens','Protector'].slice(0,level<0?3:level).join(' puis ');
     banner='Gabarit impossible avec ce roster. Rôle manquant : '+(miss.length?miss.join(', '):'combinaison adéquate')+'. Contraintes relâchées : '+relax+(level<0?' (aucune compo de 5 possible, max 3 Attacker).':'.');
   }
@@ -302,7 +315,7 @@ function bestTeams(chars,enemy,top){
   });
   out.sort(function(x,y){return (y.cnt-x.cnt)||(y.score-x.score);});
   var noCounter=!!enemy&&!pool.some(function(c){return counters(c.el,enemy);});
-  return {list:out.slice(0,top||5),total:total,warn:warn,banner:banner,level:level,enemy:enemy||'',noCounter:noCounter};
+  return {list:out.slice(0,top||5),total:total,warn:warn,banner:banner,level:level,enemy:enemy||'',noCounter:noCounter,noProtCounter:noProtCounter};
 }
 /* ---------- onglet Obtenir (informatif) ---------- */
 /* c.tier (S..D) et c.acquisition ('limite'|'permanent') viennent de data/characters.js.
@@ -377,6 +390,7 @@ B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
   if(!Array.isArray(B.chars))B=defaultBuilder();
   B.chars.forEach(function(c){if(c.cid===undefined)c.cid=null;if(c.cid!==null)c.cid=String(c.cid);});
   if(!Array.isArray(B.team))B.team=[];
+  B.chars.forEach(resolveFromBase);
   B.chars.forEach(function(c){var i=c.cid?infoFor(c.cid):null;
     c.maxData=i?(i.maxStars||3):(c.maxData||c.max||3);c.rel=i?i.releaseDate:(c.rel||'');
     if(!(c.maxOv>=1&&c.maxOv<=5))delete c.maxOv;
@@ -407,7 +421,7 @@ function renderBuilder(){
     h+='<div class="'+cls+'" data-id="'+c.id+'">'+(editId===c.id?'<span class="badge"><input type="number" class="maxin" min="1" max="5" value="'+c.max+'" data-act="maxin"></span>':'<span class="badge edit m'+c.max+'" data-act="editmax" title="Modifier le plafond">max '+c.max+'★'+(c.maxOv?'*':'')+'</span>')+'<div class="head">'+pic+'<div><div class="nm">'+esc(c.name)+(c.flag?' <span class="sub">('+esc(c.flag)+')</span>':'')+'</div>'
       +'<div class="sub">'+ROLES[c.role]+(c.el?' - '+c.el:'')+' - <span class="stars">'+c.base+'★</span></div></div></div>'
       +(isNew(c)?'<div><span class="bg nw">nouveau, non évalué</span></div>':'')+(c.maxOv?'<div><button data-act="resetmax">réinitialiser ('+c.maxData+'★)</button></div>':'')
-      +'<select data-act="el">'+opts(elList,c.el,'Sans élément')+'</select>'
+      +(c.cid&&infoFor(c.cid)?'':'<select data-act="el">'+opts(elList,c.el,'Sans élément')+'</select>')
       +'<div class="step"><span>Étoiles</span><button data-act="dec">−</button><span class="v">'+c.cur+'</span><button data-act="inc">+</button></div>'
       +'<label class="chk"><input type="checkbox" data-act="inc-chk"'+(c.inc?' checked':'')+'> Inclure</label><button class="rm" data-act="rm">Retirer</button></div>';
   });
@@ -420,12 +434,12 @@ function isNew(c){
   if(!c.rel)return false;var d=new Date();d.setMonth(d.getMonth()-3);
   var r=new Date(String(c.rel).replace(/\//g,'-'));return !isNaN(r)&&r>=d;
 }
-function chip(c,lead,enemy){
-  var weak=enemy&&counters(enemy,c.el),ct=enemy&&counters(c.el,enemy);
+function chip(c,lead,enemy,flagTank){
+  var ct=enemy&&counters(c.el,enemy),weak=enemy&&(counters(enemy,c.el)||(flagTank&&c.role==='Protector'&&!ct));
   return '<span class="chip'+(weak?' weak':'')+'"'+(weak?' title="faible contre ce stage"':'')+'>'+(lead?'<span class="lead">'+CROWN+' Leader</span> ':'')+esc(c.name)
     +(ct?' <span class="bg ct">contre '+esc(enemy)+'</span>':'')+(isNew(c)?' <span class="bg nw">nouveau, non évalué</span>':'')+'</span>';
 }
-function names(team,enemy){return team.map(function(c,i){return chip(c,i===0,enemy);}).join('');}
+function names(team,enemy,flagTank){return team.map(function(c,i){return chip(c,i===0,enemy,flagTank);}).join('');}
 function renderTeam(){
   var m=B.team.map(function(id){return findChar(id);}).filter(Boolean);
   $('team').innerHTML=m.length?names(m,B.enemy)+'<div class="recap">'+recap(m)+'</div>':'Aucun roster choisi.';
@@ -438,11 +452,12 @@ function renderResults(){
   if(results.enemy){
     var cs=ELEMENTS.filter(function(e){return counters(e,results.enemy);});
     h='<div class="stagehd">Stage : '+esc(results.enemy)+' <span class="muted">(contré par : '+cs.map(esc).join(', ')+')</span></div>'+h;
+    if(results.noProtCounter)h='<div class="warn banner">Aucun Protector qui contre '+esc(results.enemy)+'</div>'+h;
     if(results.noCounter)h='<div class="warn banner">Aucun contre disponible pour '+esc(results.enemy)+' — compos neutres</div>'+h;
   }
   results.list.forEach(function(r,i){
     h+='<div class="res"><div class="top"><span>#'+(i+1)+' - '+r.type+(results.enemy?' <span class="ctcnt">'+r.cnt+' contres / 5</span>':'')+'</span><span class="score">'+r.score+' pts</span></div>'
-      +'<div>'+names(r.team,results.enemy)+'</div><div class="recap">'+r.recap+'</div>'
+      +'<div>'+names(r.team,results.enemy,results.noProtCounter)+'</div><div class="recap">'+r.recap+'</div>'
       +(r.missing&&r.missing.length?'<div class="miss">Rôles non couverts : '+r.missing.map(esc).join(', ')+'</div>':'');
     var items=r.syn.concat(r.notes);
     if(items.length)h+='<ul>'+items.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
@@ -548,7 +563,7 @@ function addFromBase(cid){
   var c=null;window.CHARACTERS.forEach(function(x){if(x.id===cid)c=x;});
   if(!c||inRoster(cid))return;
   var b=RAR_STARS[c.rarity]||0;
-  B.chars.push({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,max:c.maxStars||3,maxData:c.maxStars||3,rel:c.releaseDate,hp:c.initHP||0,atk:c.initATK||0,rar:c.rarity,cur:b,inc:true});
+  B.chars.push(resolveFromBase({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,max:c.maxStars||3,maxData:c.maxStars||3,rel:c.releaseDate,hp:c.initHP||0,atk:c.initATK||0,rar:c.rarity,cur:b,inc:true}));
   $('search').value='';saveB();renderBuilder();renderSugs();
 }
 $('appver').textContent='v'+VER;
