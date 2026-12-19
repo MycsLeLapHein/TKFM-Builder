@@ -28,6 +28,8 @@ button.on{background:var(--warn);color:#1a1200;border-color:var(--warn)}
 .tile{position:relative}
 .tile.off{opacity:.42}
 .tile .head{padding-right:58px}
+.tile.isnew{padding-bottom:26px}
+.nwtag{position:absolute;left:4px;bottom:4px;font-size:10px;font-weight:700;line-height:1.5;padding:0 6px;border-radius:4px;background:rgba(255,140,0,.88);color:#1a1000;text-shadow:0 0 1px rgba(255,255,255,.3);white-space:nowrap;cursor:help}
 .badge{position:absolute;top:4px;right:4px;padding:1px 6px;border-radius:5px;font-size:12px;font-weight:700;background:rgba(10,12,18,.82);border:1px solid;white-space:nowrap}
 .m5{color:#5fe08e;border-color:#5fe08e}.m4{color:#6fb0ff;border-color:#6fb0ff}.m3{color:#d4d8e2;border-color:#d4d8e2}.m2{color:#9aa0b0;border-color:#7a8092}.m1{color:#d49a62;border-color:#d49a62}
 .tile.counter{border-color:var(--ok)}
@@ -440,10 +442,10 @@ function renderBuilder(){
   $('counter').textContent=B.chars.filter(function(c){return c.max>=4;}).length+' persos à investir (4★+)';
   view.forEach(function(x){var c=x.c;
     var pic=c.img?'<img class="pic" src="'+esc(c.img)+'" width="38" height="38" alt="" data-fb="1">':'<div class="pic">?</div>';
-    var cls='tile'+(c.inc?'':' off')+(counters(c.el,B.enemy)?' counter':'')+(B.enemy&&counters(B.enemy,c.el)?' weak':'');
+    var cls='tile'+(isNew(c)?' isnew':'')+(c.inc?'':' off')+(counters(c.el,B.enemy)?' counter':'')+(B.enemy&&counters(B.enemy,c.el)?' weak':'');
     h+='<div class="'+cls+'" data-id="'+c.id+'">'+(editId===c.id?'<span class="badge"><input type="number" class="maxin" min="1" max="5" value="'+c.max+'" data-act="maxin"></span>':'<span class="badge edit m'+c.max+'" data-act="editmax" title="Modifier le plafond">max '+c.max+'★'+(c.maxOv?'*':'')+'</span>')+'<div class="head">'+pic+'<div><div class="nm">'+esc(c.name)+(c.flag?' <span class="sub">('+esc(c.flag)+')</span>':'')+'</div>'
       +'<div class="sub">'+ROLES[c.role]+(c.el?' - '+c.el:'')+' - <span class="stars">'+c.base+'★</span></div></div></div>'
-      +(isNew(c)?'<div><span class="bg nw">nouveau, non évalué</span></div>':'')+(c.maxOv?'<div><button data-act="resetmax">réinitialiser ('+c.maxData+'★)</button></div>':'')
+      +(isNew(c)?'<span class="nwtag" title="'+esc(NW_TIP)+'">nouveau, non évalué</span>':'')+(c.maxOv?'<div><button data-act="resetmax">réinitialiser ('+c.maxData+'★)</button></div>':'')
       +(c.cid&&infoFor(c.cid)?'':'<select data-act="el">'+opts(elList,c.el,'Sans élément')+'</select>')
       +'<div class="step"><span>Étoiles</span><button data-act="dec">−</button><span class="v">'+c.cur+'</span><button data-act="inc">+</button></div>'
       +'<label class="chk"><input type="checkbox" data-act="inc-chk"'+(c.inc?' checked':'')+'> Inclure</label><button class="rm" data-act="rm">Retirer</button></div>';
@@ -453,14 +455,18 @@ function renderBuilder(){
   for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
 }
 var CROWN='<svg class="crown" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 12l-1-8 4 3 4-5 4 5 4-3-1 8z"/><rect x="1" y="13" width="14" height="2"/></svg>';
-function isNew(c){
-  if(!c.rel)return false;var d=new Date();d.setMonth(d.getMonth()-3);
-  var r=new Date(String(c.rel).replace(/\//g,'-'));return !isNaN(r)&&r>=d;
+/* Badge "nouveau, non évalué" : calculé à chaque rendu depuis releaseDate (< 90 jours), aucun champ statique. */
+var NW_TIP='Proposé par défaut par la règle de calcul, pas encore jugé par la communauté';
+function isNewRel(rel){
+  if(!rel)return false;
+  var r=new Date(String(rel).replace(/\//g,'-')+'T00:00:00Z');
+  return !isNaN(r)&&(Date.now()-r.getTime())<90*86400000&&r.getTime()<=Date.now();
 }
+function isNew(c){return isNewRel(c.rel);}
 function chip(c,lead,enemy,flagTank){
   var ct=enemy&&counters(c.el,enemy),weak=enemy&&(counters(enemy,c.el)||(flagTank&&c.role==='Protector'&&!ct));
   return '<span class="chip'+(weak?' weak':'')+'"'+(weak?' title="faible contre ce stage"':'')+'>'+(lead?'<span class="lead">'+CROWN+' Leader</span> ':'')+esc(c.name)
-    +(ct?' <span class="bg ct">contre '+esc(enemy)+'</span>':'')+(isNew(c)?' <span class="bg nw">nouveau, non évalué</span>':'')+'</span>';
+    +(ct?' <span class="bg ct">contre '+esc(enemy)+'</span>':'')+(isNew(c)?' <span class="bg nw" title="'+esc(NW_TIP)+'">nouveau, non évalué</span>':'')+'</span>';
 }
 function names(team,enemy,flagTank){return team.map(function(c,i){return chip(c,i===0,enemy,flagTank);}).join('');}
 function renderTeam(){
@@ -484,7 +490,7 @@ function renderResults(){
       +'<div>'+names(r.team,results.enemy,results.noProtCounter)+'</div><div class="recap">'+r.recap+'</div>'
       +(r.missing&&r.missing.length?'<div class="miss">Rôles non couverts : '+r.missing.map(esc).join(', ')+'</div>':'');
     h+='<ul class="det">'+r.units.map(function(u){
-      return '<li><b>'+esc(u.c.name)+' : '+(u.total>0?'+':'')+u.total+'</b><ul>'+u.lines.map(function(l){
+      return '<li><b>'+esc(u.c.name)+(isNew(u.c)?' (non évalué)':'')+' : '+(u.total>0?'+':'')+u.total+'</b><ul>'+u.lines.map(function(l){
         return '<li'+(l.tip?' title="'+esc(l.tip)+'"':'')+'>'+esc(l.t)+' : '+(l.v>0?'+':'')+l.v+'</li>';}).join('')+'</ul></li>';}).join('')+'</ul>';
     h+='<button data-pick="'+i+'">Choisir ce roster de 5</button></div>';
   });
@@ -505,7 +511,7 @@ var OB_CAP=12,obShow={},obFlt={el:'',role:'',acq:{limite:true,perm:true}},obLow=
 function obCard(x){
   var c=x.c;
   var bad=c.rarity==='SSR'&&!(c.maxStars>1);
-  return '<div class="ocard">'+(bad?'<span class="alert" title="maxStars absent ou égal à 1 sur un SSR">!</span>':'')+'<img class="pic" src="'+esc(c.img)+'" width="48" height="48" alt="" data-fb="1"><div><div class="nm">'+esc(c.name)+'<span class="tier t'+x.tier+'">'+x.tier+'</span></div>'
+  return '<div class="ocard">'+(bad?'<span class="alert" title="maxStars absent ou égal à 1 sur un SSR">!</span>':'')+'<img class="pic" src="'+esc(c.img)+'" width="48" height="48" alt="" data-fb="1"><div><div class="nm">'+esc(c.name)+'<span class="tier t'+x.tier+'">'+x.tier+'</span>'+(isNewRel(c.releaseDate)?' <span class="bg nw" title="'+esc(NW_TIP)+'">nouveau, non évalué</span>':'')+'</div>'
     +'<div class="sub">'+ROLES[c.role]+' - '+esc(c.element)+'</div>'
     +(x.gap?'<div class="gap">'+esc(x.gap)+'</div>':'')
     +'<div class="why">'+esc(x.why)+'</div>'
