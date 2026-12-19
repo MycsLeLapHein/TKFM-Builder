@@ -133,7 +133,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="12";
+var APP_VERSION="13";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -243,31 +243,36 @@ function teamType(team){
   team.forEach(function(c){if(c.role==='Supporter'||c.role==='Healer')n.SH++;else n[c.role]++;});
   return n.Attacker+'A/'+(n.Obstructer?n.Obstructer+'O/':'')+n.Protector+'P/'+n.SH+'S';
 }
+/* scoreTeam : chaque point est rattaché à une unité (units[].lines) ; la somme des lignes de toutes les unités = score.
+   "base + synergies" = rôle + étoiles + synergies (rattachées au 1er nom de la paire) ; les ajustements d'équipe vont sur team[0] (le leader quand l'équipe est triée). */
 function scoreTeam(team,enemy){
-  var s=0,notes=[],a=0,su=0,he=0;
+  var s=0,notes=[],a=0,su=0,he=0,units=[];
   team.forEach(function(c){
-    s+=ROLE_W[c.role];
-    s+=BASE_BONUS[Math.min(c.base,3)];
-    s+=2*Math.max(0,c.cur-c.base);
+    var u={c:c,lines:[],total:0,base:0};units.push(u);
+    function add(t,v){u.lines.push({t:t,v:v});u.total+=v;s+=v;}
+    u.base+=ROLE_W[c.role]+BASE_BONUS[Math.min(c.base,3)]+2*Math.max(0,c.cur-c.base);
+    s+=u.base;u.total+=u.base;
     var pw=POWER[c.max||3]||0;
-    if(pw<0&&c.role==='Protector'&&enemy&&counters(c.el,enemy)){notes.push(c.name+' tank qui contre '+enemy+' : plafond '+(c.max||3)+'★ non pénalisé');pw=0;}
-    if(pw){s+=pw;notes.push(c.name+' plafond '+(c.max||3)+'★ ('+(pw>0?'+':'')+pw+')');}
+    if(pw<0&&c.role==='Protector'&&enemy&&counters(c.el,enemy)){notes.push(c.name+' tank qui contre '+enemy+' : plafond '+(c.max||3)+'★ non pénalisé');u.lines.push({t:'plafond '+(c.max||3)+'★ non pénalisé (tank qui contre)',v:0});pw=0;}
+    if(pw){add('plafond '+(c.max||3)+'★',pw);notes.push(c.name+' plafond '+(c.max||3)+'★ ('+(pw>0?'+':'')+pw+')');}
     if(c.role==='Attacker')a++;if(c.role==='Supporter')su++;if(c.role==='Healer')he++;
     if(enemy){
       var strong=c.role==='Attacker'||c.role==='Healer';
-      if(counters(c.el,enemy)){var bo=strong?15:8;s+=bo;notes.push(c.name+' contre '+enemy+' (+'+bo+')');}
-      if(counters(enemy,c.el)){var mo=strong?8:6;s-=mo;notes.push(c.name+' faible contre '+enemy+' (-'+mo+')');}
+      if(counters(c.el,enemy)){var bo=strong?15:8;add('contre '+enemy,bo);notes.push(c.name+' contre '+enemy+' (+'+bo+')');}
+      if(counters(enemy,c.el)){var mo=strong?8:6;add('faible contre '+enemy,-mo);notes.push(c.name+' faible contre '+enemy+' (-'+mo+')');}
     }
   });
-  var ids={};team.forEach(function(c){if(c.cid)ids[c.cid]=1;});
+  var ids={},byId={};team.forEach(function(c,i){if(c.cid){ids[c.cid]=1;byId[c.cid]=units[i];}});
   var syn=[];
-  SYNERGIES.forEach(function(y){if(ids[SID[y[0]]]&&ids[SID[y[1]]]){s+=y[2];syn.push(y[0]+' + '+y[1]+' : '+y[3]+' (+'+y[2]+')');}});
-  if(su===0){s-=8;notes.push('Aucun soutien (-8)');}
-  if(he===0){s-=4;notes.push('Aucun soigneur (-4)');}
-  if(he>2){s-=5;notes.push('Plus de 2 soigneurs (-5)');}
-  if(a>=3){s+=4;notes.push('3 attaquants ou plus (+4)');}
-  if(su+he>=3){s+=3;notes.push('3 soutiens/soigneurs ou plus (+3)');}
-  return {score:s,syn:syn,notes:notes};
+  SYNERGIES.forEach(function(y){if(ids[SID[y[0]]]&&ids[SID[y[1]]]){var o=byId[SID[y[0]]];o.base+=y[2];o.total+=y[2];s+=y[2];o.syn=(o.syn||[]).concat(y[0]+' + '+y[1]+' : '+y[3]+' (+'+y[2]+')');syn.push(y[0]+' + '+y[1]+' : '+y[3]+' (+'+y[2]+')');}});
+  function tm(v,t){var o=units[0];if(!o)return;o.base+=v;o.total+=v;s+=v;o.syn=(o.syn||[]).concat(t);notes.push(t);}
+  if(su===0)tm(-8,'Aucun soutien (-8)');
+  if(he===0)tm(-4,'Aucun soigneur (-4)');
+  if(he>2)tm(-5,'Plus de 2 soigneurs (-5)');
+  if(a>=3)tm(4,'3 attaquants ou plus (+4)');
+  if(su+he>=3)tm(3,'3 soutiens/soigneurs ou plus (+3)');
+  units.forEach(function(u){u.lines.unshift({t:'base + synergies',v:u.base,tip:(u.syn||[]).join(' ; ')});});
+  return {score:s,syn:syn,notes:notes,units:units};
 }
 function bestTeams(chars,enemy,top){
   var pool=chars.filter(function(c){return c.inc;}),warn=[],valid=[],total=0,level=0,banner='';
@@ -275,6 +280,7 @@ function bestTeams(chars,enemy,top){
   var protAll=pool.filter(function(c){return c.role==='Protector';});
   var protCt=enemy?protAll.filter(function(c){return counters(c.el,enemy);}):[];
   var noProtCounter=!!enemy&&protAll.length>0&&protCt.length===0;
+  var noAtkCounter=!!enemy&&!pool.some(function(c){return c.role==='Attacker'&&counters(c.el,enemy);});
   if(protCt.length)pool=pool.filter(function(c){return c.role!=='Protector'||counters(c.el,enemy);});
   var need={prot:pool.some(function(c){return c.role==='Protector';}),heal:pool.some(function(c){return c.role==='Healer';}),atk2:pool.filter(function(c){return c.role==='Attacker';}).length>=2};
   var n=pool.length,idx=[];
@@ -309,13 +315,13 @@ function bestTeams(chars,enemy,top){
   total=valid.length;
   /* etape 2 : classer au score, uniquement les comps valides */
   var out=valid.map(function(team){
-    var r=scoreTeam(team,enemy),ord=team.slice().sort(leaderCmp);
+    var ord=team.slice().sort(leaderCmp),r=scoreTeam(ord,enemy);
     var ct=enemy?team.filter(function(c){return counters(c.el,enemy);}).length:0;
-    return {team:ord,leader:ord[0],cnt:ct,score:r.score,syn:r.syn,notes:r.notes,type:teamType(team),recap:recap(team),missing:missingRoles(team),fallback:false};
+    return {team:ord,leader:ord[0],cnt:ct,score:r.score,syn:r.syn,notes:r.notes,units:r.units,type:teamType(team),recap:recap(team),missing:missingRoles(team),fallback:false};
   });
   out.sort(function(x,y){return (y.cnt-x.cnt)||(y.score-x.score);});
   var noCounter=!!enemy&&!pool.some(function(c){return counters(c.el,enemy);});
-  return {list:out.slice(0,top||5),total:total,warn:warn,banner:banner,level:level,enemy:enemy||'',noCounter:noCounter,noProtCounter:noProtCounter};
+  return {list:out.slice(0,top||5),total:total,warn:warn,banner:banner,level:level,enemy:enemy||'',noCounter:noCounter,noProtCounter:noProtCounter,noAtkCounter:noAtkCounter};
 }
 /* ---------- onglet Obtenir (informatif) ---------- */
 /* c.tier (S..D) et c.acquisition ('limite'|'permanent') viennent de data/characters.js.
@@ -452,6 +458,7 @@ function renderResults(){
   if(results.enemy){
     var cs=ELEMENTS.filter(function(e){return counters(e,results.enemy);});
     h='<div class="stagehd">Stage : '+esc(results.enemy)+' <span class="muted">(contré par : '+cs.map(esc).join(', ')+')</span></div>'+h;
+    if(results.noAtkCounter)h='<div class="warn banner">Aucun attaquant '+esc(results.enemy)+' — l\'attaque ne profite pas du contre</div>'+h;
     if(results.noProtCounter)h='<div class="warn banner">Aucun Protector qui contre '+esc(results.enemy)+'</div>'+h;
     if(results.noCounter)h='<div class="warn banner">Aucun contre disponible pour '+esc(results.enemy)+' — compos neutres</div>'+h;
   }
@@ -459,8 +466,9 @@ function renderResults(){
     h+='<div class="res"><div class="top"><span>#'+(i+1)+' - '+r.type+(results.enemy?' <span class="ctcnt">'+r.cnt+' contres / 5</span>':'')+'</span><span class="score">'+r.score+' pts</span></div>'
       +'<div>'+names(r.team,results.enemy,results.noProtCounter)+'</div><div class="recap">'+r.recap+'</div>'
       +(r.missing&&r.missing.length?'<div class="miss">Rôles non couverts : '+r.missing.map(esc).join(', ')+'</div>':'');
-    var items=r.syn.concat(r.notes);
-    if(items.length)h+='<ul>'+items.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
+    h+='<ul class="det">'+r.units.map(function(u){
+      return '<li><b>'+esc(u.c.name)+' : '+(u.total>0?'+':'')+u.total+'</b><ul>'+u.lines.map(function(l){
+        return '<li'+(l.tip?' title="'+esc(l.tip)+'"':'')+'>'+esc(l.t)+' : '+(l.v>0?'+':'')+l.v+'</li>';}).join('')+'</ul></li>';}).join('')+'</ul>';
     h+='<button data-pick="'+i+'">Choisir ce roster de 5</button></div>';
   });
   $('results').innerHTML=h;
