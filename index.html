@@ -320,6 +320,7 @@ function obtenir(chars,all,flt){
     if(i.tier==='S'||i.tier==='A'||i.tier==='B')total++;
     if(flt.el&&c.element!==flt.el)return;
     if(flt.role&&c.role!==flt.role)return;
+    if(flt.acq&&flt.acq[i.acq]===false)return;
     pool.push({c:c,tier:i.tier,acq:i.acq,why:i.why,gap:''});
   });
   function cmp(a,b){return (TIER_ORDER[a.tier]-TIER_ORDER[b.tier])||(b.c.maxStars-a.c.maxStars)||a.c.name.localeCompare(b.c.name);}
@@ -439,7 +440,7 @@ function renderSuivi(){
   });
   $('disc').innerHTML=h;
 }
-var OB_CAP=12,obShow={},obFlt={el:'',role:''},obLow=false;
+var OB_CAP=12,obShow={},obFlt={el:'',role:'',acq:{limite:true,perm:true}},obLow=false;
 function obCard(x){
   var c=x.c;
   var bad=c.rarity==='SSR'&&!(c.maxStars>1);
@@ -459,6 +460,7 @@ function renderObtenir(){
   var o=obtenir(B.chars,null,obFlt);
   var ctl='<div class="row"><label for="obel">Élément</label><select id="obel">'+opts(elList,obFlt.el,'Tous')+'</select>'
     +'<label for="obrole">Rôle</label><select id="obrole">'+opts(roleList,obFlt.role,'Tous')+'</select>'
+    +['limite','perm'].map(function(k){return '<label class="chk"><input type="checkbox" data-obacq="'+k+'"'+(obFlt.acq[k]!==false?' checked':'')+'> '+ACQ_LABEL[k]+'</label>';}).join('')
     +'<button data-oblow="1">'+(obLow?'Masquer C et D':'Afficher C et D')+'</button></div>';
   $('obtenir-body').innerHTML='<div class="ocount">'+o.count+' persos prioritaires non acquis</div>'
     +'<p class="muted">Informatif : seuls les persos absents de ton roster apparaissent.</p>'+ctl
@@ -502,6 +504,7 @@ document.addEventListener('change',function(e){
   var tile=t.closest?t.closest('.tile'):null;
   if(tile&&act==='el'){findChar(tile.getAttribute('data-id')).el=t.value;saveB();renderBuilder();return;}
   if(tile&&act==='inc-chk'){findChar(tile.getAttribute('data-id')).inc=t.checked;saveB();renderBuilder();return;}
+  if(t.getAttribute('data-obacq')){obFlt.acq[t.getAttribute('data-obacq')]=t.checked;renderObtenir();return;}
   if(t.id==='obel'){obFlt.el=t.value;renderObtenir();return;}
   if(t.id==='obrole'){obFlt.role=t.value;renderObtenir();return;}
   var tk=t.getAttribute('data-task');
