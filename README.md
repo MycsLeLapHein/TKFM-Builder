@@ -2,7 +2,7 @@
 
 Outil personnel de composition d'équipe et de suivi quotidien pour le jeu TenkafuMA. Une seule page statique : un onglet Builder (recherche dans la base de 245 personnages, meilleures compos et choix d'un roster de 5) un onglet Obtenir (persos absents du roster, par rôle manquant puis tier ; tiers et modes d'obtention dérivés par règle, ajustables via `window.OBTENIR_OVERRIDE`. `data/characters.js` porte `acquisition` (limite/permanent, depuis `isLimited` de TKFM-Data-Room ; N et R toujours permanent) et `tier` (S à D selon maxStars, puis liste méta)) et un onglet Suivi (farm, clés, discipline).
 
-Tout est local : aucune requête sortante, aucune API au runtime, aucune dépendance externe. Le roster est sauvegardé dans le localStorage sous la clé `tkfm_roster_v6`, l'état du suivi sous `tkfm_suivi_v6`. Le bouton Reset restaure le roster de départ.
+Tout est local : aucune requête sortante, aucune API au runtime, aucune dépendance externe. Le roster est sauvegardé dans le localStorage sous la clé `tkfm_roster_v<APP_VERSION>`, l'état du suivi sous `tkfm_track_v<APP_VERSION>`. Le bouton Reset restaure le roster de départ.
 
 ## Contenu
 
@@ -25,3 +25,9 @@ Ouvrir `index.html` par double-clic, ou publier sur GitHub Pages.
 
 - Données et portraits : [TKFM Data Room](https://github.com/hinorpio/TKFM-Data-Room) (hinorpio)
 - Visuels des personnages : SG Art Inc.
+
+## Versionnement du cache
+
+`APP_VERSION` (en tête du script de `index.html`) versionne les clés localStorage (`tkfm_roster_v<N>`, `tkfm_track_v<N>`) et le paramètre `data/characters.js?v=<N>`. Au démarrage, les clés d'une autre version sont purgées. La version s'affiche en bas de page.
+
+**À chaque modification des données ou de structure, incrémenter `APP_VERSION` d'une unité.** Le bouton « Forcer le rechargement des données » vide tout le localStorage de l'app et recharge la page ; Reset remet seulement le roster à la liste préremplie.

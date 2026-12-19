@@ -124,14 +124,20 @@ img.pic{object-fit:cover}
   <div class="panel"><h2>Clés en stock</h2><div class="keys" id="keys"></div></div>
   <div class="panel"><h2>Discipline</h2><div class="disc" id="disc"></div></div>
 </section>
+<p class="muted" style="text-align:center;font-size:11px;margin:16px 0 4px"><span id="appver"></span> <button id="forcereload" style="font-size:11px;padding:2px 8px">Forcer le rechargement des données</button></p>
 </div>
 
-<script src="data/characters.js?v=20261219"></script>
+<script>
+/* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
+var APP_VERSION="7";
+document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
+</script>
 <script>
 (function(root){
 'use strict';
 
-var KEY_B='tkfm_roster_v6', KEY_S='tkfm_suivi_v6';
+var VER=root.APP_VERSION||'0';
+var KEY_B='tkfm_roster_v'+VER, KEY_S='tkfm_track_v'+VER;
 var ELEMENTS=['Feu','Eau','Vent','Lumière','Ténèbres'];
 var ROLES={Attacker:'Attaquant',Supporter:'Soutien',Healer:'Soigneur',Obstructer:'Obstructeur',Protector:'Protecteur'};
 var ROLE_W={Attacker:10,Supporter:9,Healer:7,Obstructer:7,Protector:5};
@@ -348,6 +354,11 @@ if(typeof document==='undefined'){root.TKFM=api;return;}
 /* ---------- interface ---------- */
 var B,S,results=null,store;
 try{store=root.localStorage;store.getItem(KEY_B);}catch(e){var mem={};store={getItem:function(k){return mem[k]||null;},setItem:function(k,v){mem[k]=v;}};}
+(function purge(){
+  try{var del=[];for(var i=0;i<store.length;i++){var k=store.key(i);
+    if(/^tkfm_(roster|track|suivi)_v/.test(k)&&k!==KEY_B&&k!==KEY_S)del.push(k);}
+    del.forEach(function(k){store.removeItem(k);});}catch(e){}
+})();
 B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
 (function fix(){var ds=defaultSuivi();
   if(!Array.isArray(S.tasks))S.tasks=ds.tasks;
@@ -528,6 +539,11 @@ function addFromBase(cid){
   B.chars.push({id:B.nextId++,cid:c.id,name:c.name,role:c.role,base:b,flag:'',el:c.element,img:c.img,max:c.maxStars||3,hp:c.initHP||0,atk:c.initATK||0,rar:c.rarity,cur:b,inc:true});
   $('search').value='';saveB();renderBuilder();renderSugs();
 }
+$('appver').textContent='v'+VER;
+$('forcereload').onclick=function(){
+  try{var del=[];for(var i=0;i<store.length;i++){var k=store.key(i);if(/^tkfm_/.test(k))del.push(k);}del.forEach(function(k){store.removeItem(k);});}catch(e){}
+  root.location.reload();
+};
 $('search').oninput=renderSugs;
 $('togglemanual').onclick=function(){var m=$('manual');m.className=m.className.indexOf('hidden')>=0?'row':'row hidden';};
 $('sort').onchange=function(){B.sort=this.value;saveB();renderBuilder();};
