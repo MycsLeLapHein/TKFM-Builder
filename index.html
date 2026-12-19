@@ -64,6 +64,14 @@ img.pic{object-fit:cover}
 .recap{font-size:13px;color:var(--mut);margin-top:4px}
 .sug{display:flex;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:4px}
 .rm{align-self:flex-start}
+.ob h2{margin-top:14px}.ob .lead2{color:var(--mut);font-size:13px;margin:-4px 0 8px}
+.ocard{display:flex;gap:8px;align-items:flex-start;background:var(--panel2);border:2px solid var(--line);border-radius:8px;padding:8px;position:relative}
+.ocard .pic{width:48px;height:48px}.ocard .why{font-size:13px;color:var(--tx);margin-top:2px}.ocard .gap{font-size:13px;color:var(--ok);font-weight:700;margin-top:2px}
+.ocard .acq{font-size:12px;color:var(--warn);margin-top:3px}
+.tier{padding:0 7px;border-radius:5px;font-weight:800;font-size:12px;border:1px solid;margin-left:6px}
+.tS{color:#ff7a7a;border-color:#ff7a7a}.tA{color:#f2c94c;border-color:#f2c94c}.tB{color:#6fb0ff;border-color:#6fb0ff}
+.ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.ocount{font-size:16px;font-weight:700;color:var(--acc)}
 </style>
 </head>
 <body>
@@ -71,6 +79,7 @@ img.pic{object-fit:cover}
 <h1>TenkafuMA - Builder d'équipe</h1>
 <div class="tabs">
   <button class="tab on" data-tab="builder" id="tab-builder">Builder</button>
+  <button class="tab" data-tab="obtenir" id="tab-obtenir">Obtenir</button>
   <button class="tab" data-tab="suivi" id="tab-suivi">Suivi</button>
 </div>
 
@@ -106,6 +115,8 @@ img.pic{object-fit:cover}
     <div id="team" class="muted">Aucun roster choisi.</div>
   </div>
 </section>
+
+<section id="obtenir" class="hidden"><div class="panel ob" id="obtenir-body"></div></section>
 
 <section id="suivi" class="hidden">
   <div class="panel"><h2>Farm quotidien</h2><div class="days" id="days"></div></div>
@@ -278,6 +289,40 @@ function bestTeams(chars,enemy,top){
   out.sort(function(x,y){return y.score-x.score;});
   return {list:out.slice(0,top||5),total:total,warn:warn,banner:banner,level:level};
 }
+/* ---------- onglet Obtenir (informatif) ---------- */
+/* Pas de donnée de tier ni de mode d'obtention dans la base : valeurs dérivées par règle, corrigeables via OBTENIR_OVERRIDE
+   (id -> {tier:'S'|'A'|'B', acq:'limited'|'event'|'perm', why:'...'}). Seuls les SSR sont proposés. */
+var OBTENIR_OVERRIDE=root.OBTENIR_OVERRIDE||{};
+var EVENT_RE=/xmas|sexmas|summer|easter|halloween|qixi|festival|new year|valentine|bunny|christmas|snowy|bride|sweet/i;
+var ACQ_LABEL={limited:'Bannière limitée',event:'Événement à surveiller',perm:'Pool permanent'};
+var TIER_ORDER={S:0,A:1,B:2};
+function obtenirInfo(c){
+  var o=OBTENIR_OVERRIDE[c.id]||{};
+  var tier=o.tier||(c.maxStars>=5?'S':c.maxStars===4?'A':'B');
+  var acq=o.acq||(EVENT_RE.test(c.name)?'event':(c.releaseDate<'2023/01/01'?'perm':'limited'));
+  var why=o.why||(tier==='S'?'Monte jusqu\'à 5★ : plafond de puissance maximal.':tier==='A'?'Monte jusqu\'à 4★ : très bon investissement.':'Monte jusqu\'à 3★ : solide pour compléter une équipe.');
+  return {tier:tier,acq:acq,why:why};
+}
+function obtenir(chars,all){
+  all=all||root.CHARACTERS||[];
+  var have={};chars.forEach(function(c){if(c.cid)have[c.cid]=1;});
+  var n=roleCount(chars),pool=[];
+  all.forEach(function(c){
+    if(have[c.id]||c.rarity!=='SSR')return;
+    var i=obtenirInfo(c);pool.push({c:c,tier:i.tier,acq:i.acq,why:i.why,gap:''});
+  });
+  function cmp(a,b){return (TIER_ORDER[a.tier]-TIER_ORDER[b.tier])||(b.c.maxStars-a.c.maxStars)||a.c.name.localeCompare(b.c.name);}
+  pool.sort(cmp);
+  var gaps=[],used={};
+  if(n.P<2)pool.forEach(function(x){if(x.c.role==='Protector'&&x.acq==='perm'){x.gap='Comble ton trou de Protector (tu en as '+n.P+', il en faut 2).';gaps.push(x);used[x.c.id]=1;}});
+  var hasLA=chars.some(function(c){return c.role==='Attacker'&&c.el==='Lumière';});
+  if(!hasLA)pool.forEach(function(x){if(!used[x.c.id]&&x.c.role==='Attacker'&&x.c.element==='Lumière'&&x.acq!=='limited'){x.gap='Comble ton trou : aucun Attacker Lumière dans ton roster.';gaps.push(x);used[x.c.id]=1;}});
+  gaps.sort(function(a,b){var ra=a.c.role==='Protector'?0:1,rb=b.c.role==='Protector'?0:1;return (ra-rb)||cmp(a,b);});
+  var sec={S:[],A:[],B:[]};
+  pool.forEach(function(x){if(!used[x.c.id])sec[x.tier].push(x);});
+  var prio=pool.filter(function(x){return x.tier==='S'||x.tier==='A';}).length;
+  return {gaps:gaps,S:sec.S,A:sec.A,B:sec.B,count:prio};
+}
 /* ---------- persistance ---------- */
 function load(key,def,store){
   try{var raw=store.getItem(key);if(raw){var o=JSON.parse(raw);if(o&&typeof o==='object')return o;}}catch(e){}
@@ -286,7 +331,7 @@ function load(key,def,store){
 function save(key,obj,store){try{store.setItem(key,JSON.stringify(obj));}catch(e){}}
 
 var api={leaderCmp:leaderCmp,recap:recap,ELEMENTS:ELEMENTS,DAYS:DAYS,TASKS:TASKS,defaultBuilder:defaultBuilder,defaultSuivi:defaultSuivi,
-  maxFor:maxFor,isValid:isValid,teamType:teamType,scoreTeam:scoreTeam,bestTeams:bestTeams,counters:counters,load:load,save:save,KEY_B:KEY_B,KEY_S:KEY_S};
+  maxFor:maxFor,obtenir:obtenir,isValid:isValid,teamType:teamType,scoreTeam:scoreTeam,bestTeams:bestTeams,counters:counters,load:load,save:save,KEY_B:KEY_B,KEY_S:KEY_S};
 if(typeof document==='undefined'){root.TKFM=api;return;}
 
 /* ---------- interface ---------- */
@@ -384,15 +429,44 @@ function renderSuivi(){
   });
   $('disc').innerHTML=h;
 }
+var OB_CAP=12,obShow={};
+function obCard(x){
+  var c=x.c;
+  return '<div class="ocard"><img class="pic" src="'+esc(c.img)+'" width="48" height="48" alt="" data-fb="1"><div><div class="nm">'+esc(c.name)+'<span class="tier t'+x.tier+'">'+x.tier+'</span></div>'
+    +'<div class="sub">'+ROLES[c.role]+' - '+esc(c.element)+'</div>'
+    +(x.gap?'<div class="gap">'+esc(x.gap)+'</div>':'')
+    +'<div class="why">'+esc(x.why)+'</div>'
+    +'<div class="acq">'+(x.acq==='perm'?'':'🔒 ')+ACQ_LABEL[x.acq]+'</div></div></div>';
+}
+function obSection(key,title,sub,list){
+  if(!list.length)return '';
+  var shown=obShow[key]?list:list.slice(0,OB_CAP);
+  return '<h2>'+title+' ('+list.length+')</h2><div class="lead2">'+sub+'</div><div class="ogrid">'+shown.map(obCard).join('')+'</div>'
+    +(list.length>OB_CAP&&!obShow[key]?'<p><button data-obmore="'+key+'">Afficher les '+(list.length-OB_CAP)+' autres</button></p>':'');
+}
+function renderObtenir(){
+  var o=obtenir(B.chars);
+  $('obtenir-body').innerHTML='<div class="ocount">'+o.count+' persos prioritaires non acquis</div>'
+    +'<p class="muted">Informatif : seuls les persos absents de ton roster apparaissent. Tiers et modes d\'obtention estimés.</p>'
+    +obSection('gaps','Comble tes trous de rôle','Calculé d\'après ton roster.',o.gaps)
+    +obSection('S','Priorité absolue','Tier S',o.S)
+    +obSection('A','Très fort','Tier A',o.A)
+    +obSection('B','Bon à prendre','Tier B',o.B);
+  var imgs=$('obtenir-body').getElementsByTagName('img');
+  for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
+}
 function findChar(id){for(var i=0;i<B.chars.length;i++)if(B.chars[i].id==id)return B.chars[i];}
 function tabTo(name){
-  $('builder').className=name==='builder'?'':'hidden';$('suivi').className=name==='suivi'?'':'hidden';
+  $('builder').className=name==='builder'?'':'hidden';$('obtenir').className=name==='obtenir'?'':'hidden';$('tab-obtenir').className='tab'+(name==='obtenir'?' on':'');$('suivi').className=name==='suivi'?'':'hidden';
   $('tab-builder').className='tab'+(name==='builder'?' on':'');$('tab-suivi').className='tab'+(name==='suivi'?' on':'');
   if(name==='suivi')renderSuivi();
+  if(name==='obtenir')renderObtenir();
 }
 document.addEventListener('click',function(e){
   var t=e.target;
   if(t.getAttribute('data-tab')){tabTo(t.getAttribute('data-tab'));return;}
+  var om=t.getAttribute('data-obmore');
+  if(om){obShow[om]=true;renderObtenir();return;}
   var tile=t.closest?t.closest('.tile'):null,act=t.getAttribute('data-act');
   if(tile&&(act==='inc'||act==='dec')){var c=findChar(tile.getAttribute('data-id'));c.cur=Math.max(0,Math.min(5,c.cur+(act==='inc'?1:-1)));saveB();renderBuilder();return;}
   if(tile&&act==='rm'){var id=Number(tile.getAttribute('data-id'));B.chars=B.chars.filter(function(c){return c.id!==id;});B.team=B.team.filter(function(x){return x!==id;});saveB();renderBuilder();renderSugs();return;}
