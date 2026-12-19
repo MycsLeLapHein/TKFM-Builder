@@ -121,15 +121,13 @@ img.pic{object-fit:cover}
 
 <section id="suivi" class="hidden">
   <div class="panel"><h2>Farm quotidien</h2><div class="days" id="days"></div></div>
-  <div class="panel"><h2>Clés en stock</h2><div class="keys" id="keys"></div></div>
-  <div class="panel"><h2>Discipline</h2><div class="disc" id="disc"></div></div>
 </section>
 <p class="muted" style="text-align:center;font-size:11px;margin:16px 0 4px"><span id="appver"></span> <button id="forcereload" style="font-size:11px;padding:2px 8px">Forcer le rechargement des données</button></p>
 </div>
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="9";
+var APP_VERSION="10";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -433,23 +431,7 @@ function renderSuivi(){
     h+='</div>';
   });
   $('days').innerHTML=h;
-  h='';
-  ELEMENTS.forEach(function(e){
-    h+='<div class="card"><h2>'+e+'</h2>'
-      +'<div class="pair"><span class="lb">Basiques</span><button data-key="'+e+'|basic|-1">−</button><span class="v">'+S.keys[e].basic+'</span><button data-key="'+e+'|basic|1">+</button></div>'
-      +'<div class="pair"><span class="lb">Avancées</span><button data-key="'+e+'|adv|-1">−</button><span class="v">'+S.keys[e].adv+'</span><button data-key="'+e+'|adv|1">+</button></div></div>';
-  });
-  $('keys').innerHTML=h;
-  h='';
-  B.chars.forEach(function(c){
-    var d=S.disc[c.id]; if(!d||!d.rooms){d={rooms:[false,false,false],anal:[false,false,false]};S.disc[c.id]=d;}
-    h+='<div class="card"><h2>'+esc(c.name)+'</h2>';
-    for(var p=0;p<3;p++)h+='<div class="pair"><span class="lb">Chambre '+(p+1)+'</span>'
-      +'<button class="'+(d.rooms[p]?'on':'')+'" data-room="'+c.id+'|'+p+'" title="'+(d.rooms[p]?'Ouverte':'Fermée')+'">'+(p+1)+' '+(d.rooms[p]?'ouverte':'fermée')+'</button>'
-      +'<button class="'+(d.anal[p]?'on':'')+'" data-anal="'+c.id+'|'+p+'" title="Scène anale">A</button></div>';
-    h+='</div>';
-  });
-  $('disc').innerHTML=h;
+
 }
 var OB_CAP=12,obShow={},obFlt={el:'',role:'',acq:{limite:true,perm:true}},obLow=false;
 function obCard(x){
@@ -503,12 +485,6 @@ document.addEventListener('click',function(e){
   if(sg){addFromBase(sg.getAttribute('data-add'));return;}
   var pk=t.getAttribute('data-pick');
   if(pk!==null&&results&&results.list[+pk]){B.team=results.list[+pk].team.map(function(c){return c.id;});saveB();renderTeam();return;}
-  var k=t.getAttribute('data-key');
-  if(k){var p=k.split('|');S.keys[p[0]][p[1]]=Math.max(0,S.keys[p[0]][p[1]]+Number(p[2]));saveS();renderSuivi();return;}
-  var rm=t.getAttribute('data-room');
-  if(rm){var u=rm.split('|'),o=S.disc[u[0]];o.rooms[+u[1]]=!o.rooms[+u[1]];saveS();renderSuivi();return;}
-  var an=t.getAttribute('data-anal');
-  if(an){var w=an.split('|'),o2=S.disc[w[0]];o2.anal[+w[1]]=!o2.anal[+w[1]];if(o2.anal[+w[1]])o2.rooms[+w[1]]=true;saveS();renderSuivi();return;}
 });
 document.addEventListener('change',function(e){
   var t=e.target,act=t.getAttribute('data-act');
