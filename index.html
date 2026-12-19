@@ -71,6 +71,7 @@ img.pic{object-fit:cover}
 .tier{padding:0 7px;border-radius:5px;font-weight:800;font-size:12px;border:1px solid;margin-left:6px}
 .tS{color:#ff7a7a;border-color:#ff7a7a}.tA{color:#f2c94c;border-color:#f2c94c}.tB{color:#6fb0ff;border-color:#6fb0ff}
 .ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.ocard .alert{position:absolute;top:4px;right:4px;background:#ff5a5a;color:#fff;font-weight:800;width:18px;height:18px;border-radius:50%;text-align:center;line-height:18px;font-size:12px}
 .ocount{font-size:16px;font-weight:700;color:var(--acc)}
 </style>
 </head>
@@ -125,7 +126,7 @@ img.pic{object-fit:cover}
 </section>
 </div>
 
-<script src="data/characters.js"></script>
+<script src="data/characters.js?v=20261219"></script>
 <script>
 (function(root){
 'use strict';
@@ -441,7 +442,8 @@ function renderSuivi(){
 var OB_CAP=12,obShow={},obFlt={el:'',role:''},obLow=false;
 function obCard(x){
   var c=x.c;
-  return '<div class="ocard"><img class="pic" src="'+esc(c.img)+'" width="48" height="48" alt="" data-fb="1"><div><div class="nm">'+esc(c.name)+'<span class="tier t'+x.tier+'">'+x.tier+'</span></div>'
+  var bad=c.rarity==='SSR'&&!(c.maxStars>1);
+  return '<div class="ocard">'+(bad?'<span class="alert" title="maxStars absent ou égal à 1 sur un SSR">!</span>':'')+'<img class="pic" src="'+esc(c.img)+'" width="48" height="48" alt="" data-fb="1"><div><div class="nm">'+esc(c.name)+'<span class="tier t'+x.tier+'">'+x.tier+'</span></div>'
     +'<div class="sub">'+ROLES[c.role]+' - '+esc(c.element)+'</div>'
     +(x.gap?'<div class="gap">'+esc(x.gap)+'</div>':'')
     +'<div class="why">'+esc(x.why)+'</div>'
