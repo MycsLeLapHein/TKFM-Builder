@@ -15,6 +15,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-app
 #bcols.split>.panel{margin-bottom:12px;min-width:0}
 @media (max-width:900px){#bcols.split{grid-template-columns:1fr}}
 h1{font-size:20px;margin:6px 0 10px}
+.boxs{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.hdio{display:flex;gap:6px}
 h2{font-size:16px;margin:0 0 8px}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
@@ -108,6 +109,7 @@ img.pic{object-fit:cover}
       <label class="chk"><input type="checkbox" id="prio"> À monter en priorité</label>
       <button id="checkall">Tout cocher</button>
       <button id="reset">Reset</button>
+      <span class="boxs"><label for="boxsearch">Chercher dans ma box</label><input type="text" id="boxsearch" placeholder="Nom, nom japonais ou alias" autocomplete="off"><button id="boxsearchclr" class="hidden">Effacer</button><span class="muted" id="boxsearchinfo"></span></span>
     </div>
     <div class="row">
       <label for="search">Ajouter un perso</label>
@@ -120,7 +122,6 @@ img.pic{object-fit:cover}
       <select id="newrole"></select>
       <button id="addchar">Ajouter</button>
     </div>
-    <div class="row"><label for="boxsearch">Chercher dans ma box</label><input type="text" id="boxsearch" placeholder="Nom, nom japonais ou alias" autocomplete="off"><button id="boxsearchclr" class="hidden">Effacer</button><span class="muted" id="boxsearchinfo"></span></div>
     <div class="grid" id="tiles"></div>
     <p class="muted" id="counter"></p>
   </div>
@@ -146,7 +147,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="21";
+var APP_VERSION="22";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
