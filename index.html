@@ -131,8 +131,6 @@ img.pic{object-fit:cover}
     <div id="results"></div>
     <h2>Roster de 5</h2>
     <div id="team" class="muted">Aucun roster choisi.</div>
-    <h2>Mes compos</h2>
-    <div id="mycomps"></div>
   </div>
  </div>
 </section>
@@ -147,7 +145,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="23";
+var APP_VERSION="24";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -541,51 +539,9 @@ function renderResults(){
     h+='<ul class="det">'+r.units.map(function(u){
       return '<li><b>'+esc(u.c.name)+(isNew(u.c)?' (non évalué)':'')+' : '+(u.total>0?'+':'')+u.total+'</b><ul>'+u.lines.map(function(l){
         return '<li'+(l.tip?' title="'+esc(l.tip)+'"':'')+'>'+esc(l.t)+' : '+(l.v>0?'+':'')+l.v+'</li>';}).join('')+'</ul></li>';}).join('')+'</ul>';
-    h+='<div class="row"><button data-save="'+i+'">Enregistrer cette compo</button><button data-copy="'+i+'">Copier la compo</button><span class="muted" data-fb="'+i+'"></span></div></div>';
+    h+='</div>';
   });
   $('results').innerHTML=h;
-}
-/* ---------- Mes compos : sauvegarde locale versionnée ---------- */
-var KEY_C='tkfm_compos_v1';
-function loadCompos(){var o=load(KEY_C,function(){return {v:1,list:[]};},store);return o&&Array.isArray(o.list)?o.list:[];}
-function saveCompos(list){save(KEY_C,{v:1,list:list},store);}
-function saveCompo(r){
-  var def='Compo '+(loadCompos().length+1)+(results&&results.enemy?' '+results.enemy:'');
-  var name=root.prompt('Nom de la compo ?',def);
-  if(name===null)return;name=name.replace(/^\s+|\s+$/g,'')||def;
-  var list=loadCompos();
-  list.push({id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:name,enemy:results.enemy||'',
-    units:r.team.map(function(c){return {rid:c.id,cid:c.cid,name:c.name,role:c.role,el:c.el,img:c.img,cur:c.cur,max:c.max};}),leader:r.team[0].cid||r.team[0].id});
-  saveCompos(list);renderCompos();
-}
-function deleteCompo(id){saveCompos(loadCompos().filter(function(x){return x.id!==id;}));renderCompos();}
-function loadCompo(id){
-  var co=null;loadCompos().forEach(function(x){if(x.id===id)co=x;});if(!co)return;
-  B.enemy=co.enemy||'';
-  B.team=co.units.map(function(u){var f=null;B.chars.forEach(function(c){if(u.cid?c.cid===u.cid:c.id===u.rid)f=c;});return f&&f.id;}).filter(function(x){return x!==null&&x!==undefined;});
-  saveB();renderBuilder();renderTeam();if(results)runSuggest();
-  $('team').scrollIntoView&&$('team').scrollIntoView({block:'nearest'});
-}
-function renderCompos(){
-  var l=loadCompos();
-  $('mycomps').innerHTML=l.length?l.map(function(co){
-    var th=co.units.map(function(u){var i=u.cid?infoFor(u.cid):null,img=(i&&i.img)||u.img;
-      return (img?'<img class="pic" src="'+esc(img)+'" width="32" height="32" alt="" title="'+esc(u.name)+' ('+u.cur+'★, plafond '+u.max+'★)" data-fb="1">':'<div class="pic" title="'+esc(u.name)+'">?</div>');}).join('');
-    return '<div class="res mycomp"><div class="top"><span class="nm" data-loadcompo="'+esc(co.id)+'" style="cursor:pointer" title="Recharger cette compo">'+esc(co.name)+'</span><span class="muted">'+(co.enemy?esc(co.enemy):'Tous')+'</span></div>'
-      +'<div data-loadcompo="'+esc(co.id)+'" style="cursor:pointer;display:flex;gap:4px" title="Recharger cette compo">'+th+'</div>'
-      +'<div class="row"><button data-delcompo="'+esc(co.id)+'">Supprimer</button></div></div>';
-  }).join(''):'<p class="muted">Aucune compo enregistrée.</p>';
-  var imgs=$('mycomps').getElementsByTagName('img');
-  for(var i=0;i<imgs.length;i++){imgs[i].onerror=function(){var d=document.createElement('div');d.className='pic';d.textContent='?';this.parentNode.replaceChild(d,this);};}
-}
-function compoText(r){
-  return r.team.map(function(c,i){return (i===0?'Leader':ROLES[c.role])+' : '+c.name+' ('+c.cur+'★, plafond '+c.max+'★)';}).join(' — ');
-}
-function copyCompo(r,btn){
-  var txt=compoText(r),fb=btn.parentNode.querySelector('[data-fb]');
-  function ok(){if(fb){fb.textContent='Compo copiée';setTimeout(function(){fb.textContent='';},2000);}}
-  function legacy(){var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok();}catch(e){if(fb)fb.textContent='Copie impossible';}document.body.removeChild(ta);}
-  if(root.navigator&&root.navigator.clipboard&&root.navigator.clipboard.writeText){root.navigator.clipboard.writeText(txt).then(ok,legacy);}else legacy();
 }
 function today(){return (new Date().getDay()+6)%7;}
 function renderSuivi(){
@@ -654,14 +610,6 @@ document.addEventListener('click',function(e){
   if(tile&&act==='rm'){var id=Number(tile.getAttribute('data-id'));B.chars=B.chars.filter(function(c){return c.id!==id;});B.team=B.team.filter(function(x){return x!==id;});saveB();renderBuilder();renderSugs();return;}
   var sg=t.closest?t.closest('[data-add]'):null;
   if(sg){addFromBase(sg.getAttribute('data-add'));return;}
-  var sv=t.getAttribute('data-save');
-  if(sv!==null&&results&&results.list[+sv]){saveCompo(results.list[+sv]);return;}
-  var cp=t.getAttribute('data-copy');
-  if(cp!==null&&results&&results.list[+cp]){copyCompo(results.list[+cp],t);return;}
-  var lc=t.closest?t.closest('[data-loadcompo]'):null;
-  if(lc){loadCompo(lc.getAttribute('data-loadcompo'));return;}
-  var dc=t.getAttribute('data-delcompo');
-  if(dc!==null){deleteCompo(dc);return;}
 });
 document.addEventListener('change',function(e){
   var t=e.target,act=t.getAttribute('data-act');
@@ -705,7 +653,7 @@ function addFromBase(cid){
 }
 $('appver').textContent='v'+VER;
 $('forcereload').onclick=function(){
-  try{var del=[];for(var i=0;i<store.length;i++){var k=store.key(i);if(/^tkfm_/.test(k)&&k!==KEY_C)del.push(k);}del.forEach(function(k){store.removeItem(k);});}catch(e){}
+  try{var del=[];for(var i=0;i<store.length;i++){var k=store.key(i);if(/^tkfm_/.test(k))del.push(k);}del.forEach(function(k){store.removeItem(k);});}catch(e){}
   root.location.reload();
 };
 /* ---------- export / import CSV de la box (TenkafuMA_Box.csv) ---------- */
@@ -793,7 +741,7 @@ function runSuggest(){
 }
 $('suggest').onclick=runSuggest;
 document.querySelector('.wrap').classList.add('wide');
-renderBuilder();renderTeam();renderCompos();
+renderBuilder();renderTeam();
 })(typeof window!=='undefined'?window:globalThis);
 </script>
 </body>
