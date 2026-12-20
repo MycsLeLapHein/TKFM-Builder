@@ -15,6 +15,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-app
 #bcols.split>.panel{margin-bottom:12px;min-width:0}
 @media (max-width:900px){#bcols.split{grid-template-columns:1fr}}
 h1{font-size:20px;margin:6px 0 10px}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.hdio{display:flex;gap:6px}
 h2{font-size:16px;margin:0 0 8px}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
 .tab{flex:1;padding:10px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:8px;cursor:pointer;font:inherit;font-weight:600}
@@ -91,7 +92,7 @@ img.pic{object-fit:cover}
 </head>
 <body>
 <div class="wrap">
-<h1>TenkafuMA - Builder d'équipe</h1>
+<div class="hd"><h1>TenkafuMA - Builder d'équipe</h1><span class="hdio"><button id="boxexp" title="Exporter la box en CSV (TenkafuMA_Box.csv)">Exporter la box</button><button id="boximp" title="Importer une box CSV">Importer la box</button><input type="file" id="boxfile" accept=".csv,text/csv" class="hidden"></span></div>
 <div class="tabs">
   <button class="tab on" data-tab="builder" id="tab-builder">Builder</button>
   <button class="tab" data-tab="obtenir" id="tab-obtenir">Obtenir</button>
@@ -144,7 +145,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="19";
+var APP_VERSION="20";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -291,11 +292,27 @@ function scoreTeam(team,enemy){
   if(su===0)tm(-8,'Aucun soutien (-8)');
   if(he===0)tm(-4,'Aucun soigneur (-4)');
   if(he>2)tm(-5,'Plus de 2 soigneurs (-5)');
-  if(a>=3)tm(4,'3 attaquants ou plus (+4)');
+  if(a>=3)tm(2,'3 attaquants ou plus (+2)');
   if(su+he>=3)tm(3,'3 soutiens/soigneurs ou plus (+3)');
   if(adj.length&&units[0]){var at=units[0].lines.length&&units[0].lines[1]&&units[0].lines[1].t==='synergies'?2:1;units[0].lines.splice(at,0,{t:'ajustements d\'équipe',v:adjV,tip:adj.join(' ; ')});}
   var s=0;units.forEach(function(u){u.lines.forEach(function(l){u.total+=l.v;});s+=u.total;});
   return {score:s,syn:syn,notes:notes,units:units};
+}
+/* Diversité : parmi les compos triées au score, une compo retenue doit différer d'au moins 2 unités de chaque compo déjà retenue (puis 1, puis 0 pour compléter). Avant cela, une compo par Protector différent (la meilleure de chacun) quand le roster en compte plusieurs. */
+function unitDiff(a,b){var ids={};a.team.forEach(function(c){ids[c.id]=1;});var common=0;b.team.forEach(function(c){if(ids[c.id])common++;});return 5-common;}
+function diversify(sorted,top){
+  var pick=[];
+  function farEnough(x,d){return pick.every(function(p){return unitDiff(x,p)>=d;});}
+  function protOf(x){var r=null;x.team.forEach(function(c){if(c.role==='Protector')r=c;});return r;}
+  function take(x,mins){if(pick.indexOf(x)>=0||pick.length>=top)return false;for(var k=0;k<mins.length;k++)if(farEnough(x,mins[k])){pick.push(x);return true;}return false;}
+  var seen={},prots=[];
+  sorted.forEach(function(x){var p=protOf(x);if(p&&!seen[p.id]){seen[p.id]=1;prots.push(p.id);}});
+  if(prots.length>1)prots.forEach(function(pid){
+    var done=false;[2,1].forEach(function(d){if(done)return;for(var i=0;i<sorted.length;i++){var p=protOf(sorted[i]);if(p&&p.id===pid&&take(sorted[i],[d])){done=true;return;}}});
+  });
+  [2,1,0].forEach(function(d){sorted.forEach(function(x){take(x,[d]);});});
+  pick.sort(function(x,y){return (y.score-x.score)||(y.cnt-x.cnt);});
+  return pick;
 }
 function bestTeams(chars,enemy,top){
   var pool=chars.filter(function(c){return c.inc;}),warn=[],valid=[],total=0,level=0,banner='';
@@ -344,7 +361,8 @@ function bestTeams(chars,enemy,top){
   });
   out.sort(function(x,y){return (y.score-x.score)||(y.cnt-x.cnt);});
   var noCounter=!!enemy&&!pool.some(function(c){return counters(c.el,enemy);});
-  return {list:out.slice(0,top||5),total:total,warn:warn,banner:banner,level:level,enemy:enemy||'',noCounter:noCounter,noProtCounter:noProtCounter,noAtkCounter:noAtkCounter};
+  var list=diversify(out,top||5);
+  return {list:list,total:total,warn:warn,banner:banner,level:level,enemy:enemy||'',noCounter:noCounter,noProtCounter:noProtCounter,noAtkCounter:noAtkCounter};
 }
 /* ---------- onglet Obtenir (informatif) ---------- */
 /* c.tier (S..D) et c.acquisition ('limite'|'permanent') viennent de data/characters.js.
@@ -417,12 +435,7 @@ try{store=root.localStorage;store.getItem(KEY_B);}catch(e){var mem={};store={get
   }catch(e){}
 })();
 B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
-(function fix(){var ds=defaultSuivi();
-  if(!Array.isArray(S.tasks))S.tasks=ds.tasks;
-  S.tasks=ds.tasks.map(function(r,i){return r.map(function(_,j){return !!(S.tasks[i]&&S.tasks[i][j]);});});
-  S.keys=S.keys||{};ELEMENTS.forEach(function(e){S.keys[e]=S.keys[e]||{basic:0,adv:0};});
-  S.disc=S.disc||{};
-  if(!Array.isArray(B.chars))B=defaultBuilder();
+function normChars(){
   B.chars.forEach(function(c){if(c.cid===undefined)c.cid=null;if(c.cid!==null)c.cid=String(c.cid);});
   if(!Array.isArray(B.team))B.team=[];
   B.chars.forEach(resolveFromBase);
@@ -433,6 +446,14 @@ B=load(KEY_B,defaultBuilder,store);S=load(KEY_S,defaultSuivi,store);
     if(c.maxOv&&i){var okOv=c.ovFor!==undefined?(+c.ovFor===c.maxData&&c.maxOv!==c.maxData):(c.maxOv>c.maxData);if(!okOv)delete c.maxOv;}
     if(c.maxOv)c.ovFor=c.maxData;else delete c.ovFor;
     c.max=c.maxOv||c.maxData;c.hp=i?i.initHP:(c.hp||0);c.atk=i?i.initATK:(c.atk||0);c.rar=i?i.rarity:RAR_BY_STARS[Math.max(0,Math.min(3,c.base))];});
+}
+(function fix(){var ds=defaultSuivi();
+  if(!Array.isArray(S.tasks))S.tasks=ds.tasks;
+  S.tasks=ds.tasks.map(function(r,i){return r.map(function(_,j){return !!(S.tasks[i]&&S.tasks[i][j]);});});
+  S.keys=S.keys||{};ELEMENTS.forEach(function(e){S.keys[e]=S.keys[e]||{basic:0,adv:0};});
+  S.disc=S.disc||{};
+  if(!Array.isArray(B.chars))B=defaultBuilder();
+  normChars();
   if(!B.sort)B.sort='def';
   if(!B.nextId)B.nextId=B.chars.reduce(function(m,c){return Math.max(m,c.id);},0)+1;
 })();
@@ -680,6 +701,67 @@ $('appver').textContent='v'+VER;
 $('forcereload').onclick=function(){
   try{var del=[];for(var i=0;i<store.length;i++){var k=store.key(i);if(/^tkfm_/.test(k)&&k!==KEY_C)del.push(k);}del.forEach(function(k){store.removeItem(k);});}catch(e){}
   root.location.reload();
+};
+/* ---------- export / import CSV de la box (TenkafuMA_Box.csv) ---------- */
+var CSV_HEAD=['cid','nom','role','element','etoiles_base','etoiles','inclus','plafond_force'];
+function csvCell(v){v=String(v===undefined||v===null?'':v);return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+function boxToCsv(){
+  var rows=[CSV_HEAD.join(';')];
+  B.chars.forEach(function(c){rows.push([c.cid||'',c.name,c.role,c.el||'',c.base,c.cur,c.inc?1:0,c.maxOv||''].map(csvCell).join(';'));});
+  return '\ufeff'+rows.join('\r\n')+'\r\n';
+}
+function parseCsv(t){
+  t=t.replace(/^\ufeff/,'');var first=t.split(/\r?\n/)[0]||'',sep=first.split(';').length>=first.split(',').length?';':',';
+  var rows=[],row=[],f='',q=false;
+  for(var i=0;i<t.length;i++){var ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=ch;}
+    else if(ch==='"')q=true;
+    else if(ch===sep){row.push(f);f='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.length>1||row[0]!=='')rows.push(row);row=[];}
+    else f+=ch;}
+  row.push(f);if(row.length>1||row[0]!=='')rows.push(row);
+  return rows;
+}
+function csvToChars(text){
+  var rows=parseCsv(text);if(rows.length<2)throw new Error('fichier vide');
+  var h=rows[0].map(function(x){return x.replace(/^\s+|\s+$/g,'').toLowerCase();});
+  if(h.indexOf('cid')<0||h.indexOf('etoiles')<0)throw new Error('colonnes attendues : '+CSV_HEAD.join(';'));
+  var col=function(r,k){var i=h.indexOf(k);return i<0?'':(r[i]||'');},out=[],n=1,seen={};
+  rows.slice(1).forEach(function(r){
+    var cid=col(r,'cid').replace(/\s/g,''),name=col(r,'nom'),cur=parseInt(col(r,'etoiles'),10),base=parseInt(col(r,'etoiles_base'),10);
+    if(!cid&&!name)return;
+    if(cid){if(!infoFor(cid)||seen[cid])return;seen[cid]=1;}
+    var inf=cid?infoFor(cid):null;
+    if(!(base>=0&&base<=5))base=inf?(RAR_STARS[inf.rarity]||0):1;
+    if(!(cur>=0&&cur<=5))cur=base;
+    var inc=col(r,'inclus');inc=!(inc==='0'||/^(non|false)$/i.test(inc));
+    var c={id:n++,cid:cid||null,base:base,cur:cur,inc:inc};
+    var ov=parseInt(col(r,'plafond_force'),10);if(ov>=1&&ov<=5){c.maxOv=ov;if(inf)c.ovFor=inf.maxStars||3;}
+    if(!cid){c.name=name;c.role=ROLES[col(r,'role')]?col(r,'role'):'Attacker';c.el=col(r,'element');c.img=null;c.flag='';c.max=3;c.maxData=3;c.rel='';c.hp=0;c.atk=0;c.rar='R';}
+    out.push(c);
+  });
+  if(!out.length)throw new Error('aucun personnage reconnu');
+  return out;
+}
+$('boxexp').onclick=function(){
+  var blob=new Blob([boxToCsv()],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='TenkafuMA_Box.csv';document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);document.body.removeChild(a);},500);
+};
+$('boximp').onclick=function(){$('boxfile').click();};
+$('boxfile').onchange=function(){
+  var f=this.files&&this.files[0],inp=this;if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    try{
+      var ch=csvToChars(String(rd.result));
+      if(!root.confirm('Remplacer la box actuelle par ce fichier ('+ch.length+' persos) ?'))return;
+      B.chars=ch;B.nextId=ch.length+1;B.team=[];normChars();
+      results=null;$('bcols').classList.remove('split');saveB();renderBuilder();renderTeam();renderResults();$('suginfo').textContent='';
+    }catch(e){root.alert('Import impossible : '+e.message);}
+    inp.value='';
+  };
+  rd.readAsText(f,'utf-8');
 };
 $('search').oninput=renderSugs;
 $('togglemanual').onclick=function(){var m=$('manual');m.className=m.className.indexOf('hidden')>=0?'row':'row hidden';};

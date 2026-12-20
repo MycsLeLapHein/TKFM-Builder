@@ -28,6 +28,6 @@ Ouvrir `index.html` par double-clic, ou publier sur GitHub Pages.
 
 ## Versionnement du cache
 
-`APP_VERSION` (en tête du script de `index.html`) versionne le paramètre `data/characters.js?v=<N>` (cache de données). Elle ne vide plus la box : le roster (persos ajoutés, étoiles, inclusions) est conservé d'une version à l'autre ; seuls l'id, les étoiles et les choix de l'utilisateur sont stockés, élément/rôle/rareté sont relus de la base. Les anciennes clés `tkfm_roster_v<N>` / `tkfm_track_v<N>` sont migrées une fois puis supprimées. La version s'affiche en bas de page.
+`APP_VERSION` (en tête du script de `index.html`) versionne le paramètre `data/characters.js?v=<N>` (cache de données). Elle ne vide plus la box : le roster (persos ajoutés, étoiles, inclusions) est conservé d'une version à l'autre ; seuls l'id, les étoiles et les choix de l'utilisateur sont stockés, élément/rôle/rareté sont relus de la base. L'export et l'import de la box se font en CSV (`TenkafuMA_Box.csv`) via les boutons en haut à droite. Les anciennes clés `tkfm_roster_v<N>` / `tkfm_track_v<N>` sont migrées une fois puis supprimées. La version s'affiche en bas de page.
 
 **À chaque modification des données ou de structure, incrémenter `APP_VERSION` d'une unité.** Le bouton « Forcer le rechargement des données » vide tout le localStorage de l'app et recharge la page ; Reset remet seulement le roster à la liste préremplie.
