@@ -120,6 +120,7 @@ img.pic{object-fit:cover}
       <select id="newrole"></select>
       <button id="addchar">Ajouter</button>
     </div>
+    <div class="row"><label for="boxsearch">Chercher dans ma box</label><input type="text" id="boxsearch" placeholder="Nom, nom japonais ou alias" autocomplete="off"><button id="boxsearchclr" class="hidden">Effacer</button><span class="muted" id="boxsearchinfo"></span></div>
     <div class="grid" id="tiles"></div>
     <p class="muted" id="counter"></p>
   </div>
@@ -145,7 +146,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="20";
+var APP_VERSION="21";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -481,6 +482,10 @@ function renderBuilder(){
   $('sort').value=B.sort;$('prio').checked=!!B.prio;
   var view=B.chars.map(function(c,i){return {c:c,i:i};});
   if(B.prio)view=view.filter(function(x){return x.c.max>=4;});
+  var bq=norm($('boxsearch').value);
+  if(bq)view=view.filter(function(x){var i=x.c.cid?infoFor(x.c.cid):null;return matches(i||{name:x.c.name},bq);});
+  $('boxsearchclr').className=bq?'':'hidden';
+  $('boxsearchinfo').textContent=bq?view.length+' résultat'+(view.length>1?'s':'')+' sur '+B.chars.length:'';
   if(B.sort==='prio')view.sort(function(a,b){return (b.c.max-a.c.max)||(a.i-b.i);});
   $('counter').textContent=B.chars.filter(function(c){return c.max>=4;}).length+' persos à investir (4★+)';
   view.forEach(function(x){var c=x.c;
@@ -764,6 +769,8 @@ $('boxfile').onchange=function(){
   rd.readAsText(f,'utf-8');
 };
 $('search').oninput=renderSugs;
+$('boxsearch').oninput=renderBuilder;
+$('boxsearchclr').onclick=function(){$('boxsearch').value='';renderBuilder();$('boxsearch').focus();};
 $('togglemanual').onclick=function(){var m=$('manual');m.className=m.className.indexOf('hidden')>=0?'row':'row hidden';};
 $('sort').onchange=function(){B.sort=this.value;saveB();renderBuilder();};
 $('prio').onchange=function(){B.prio=this.checked;saveB();renderBuilder();};
