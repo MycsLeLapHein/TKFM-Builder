@@ -142,7 +142,7 @@ img.pic{object-fit:cover}
 
 <script>
 /* Incrémenter APP_VERSION à chaque modification des données ou de structure (voir README). */
-var APP_VERSION="17";
+var APP_VERSION="18";
 document.write('<script src="data/characters.js?v='+APP_VERSION+'"><\/script>');
 </script>
 <script>
@@ -200,7 +200,7 @@ function infoFor(cid){
 /* Source de vérité : élément, rôle et rareté viennent TOUJOURS de data/characters.js (résolu par id). Seul le niveau d'étoiles est persisté. */
 function resolveFromBase(c){
   var i=c.cid?infoFor(String(c.cid)):null;
-  if(i){c.name=i.name;c.el=i.element;c.role=i.role;c.rar=i.rarity;}
+  if(i){c.name=i.name;c.img=i.img||('img/'+c.cid+'.png');c.el=i.element;c.role=i.role;c.rar=i.rarity;}
   return c;
 }
 function maxFor(cid,fallback){var c=infoFor(cid);return (c&&c.maxStars)||fallback||3;}
